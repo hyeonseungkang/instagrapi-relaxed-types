@@ -1,390 +1,151 @@
-# instagrapi
+# instagrapi-relaxed-types
 
-> ⚠️ **Telegram support group moved to [aiograpi_support](https://t.me/aiograpi_support)** — the previous `@instagrapi` group has been restricted by Meta and is no longer maintained.
+**English** | [한국어](https://github.com/hyeonseungkang/instagrapi-relaxed-types/blob/master/README.ko.md)
 
-[![PyPI](https://img.shields.io/pypi/v/instagrapi)](https://pypi.org/project/instagrapi/)
-[![Python](https://img.shields.io/pypi/pyversions/instagrapi)](https://pypi.org/project/instagrapi/)
-[![License](https://img.shields.io/pypi/l/instagrapi)](LICENSE)
-[![Package](https://github.com/subzeroid/instagrapi/actions/workflows/python-package.yml/badge.svg)](https://github.com/subzeroid/instagrapi/actions/workflows/python-package.yml)
-[![Docs](https://img.shields.io/badge/docs-gh--pages-blue)](https://subzeroid.github.io/instagrapi/)
+A fork of [instagrapi](https://github.com/subzeroid/instagrapi) with relaxed [pydantic](https://docs.pydantic.dev/) schema validation.
 
-Fast and effective unofficial Instagram API wrapper for Python.
-
-`instagrapi` combines public web and private mobile API flows, supports session persistence and challenge handling, and covers the main automation primitives for users, media, stories, direct messages, notes, locations, comments, insights, and uploads.
-
-Private API automation is fragile in production because account trust, proxies, device state, challenges, and rate limits can change independently of the library.
-For account-owned business workflows, prefer official Instagram APIs where they cover your use case.
-For production private API infrastructure, a hosted provider such as [HikerAPI](https://hikerapi.com/) may be a better fit than maintaining accounts, proxies, and challenge handling yourself.
-
-The instagrapi project is best suited for testing, research, and controlled internal automation.
-
-✨ [aiograpi - Asynchronous Python library for Instagram Private API](https://github.com/subzeroid/aiograpi) ✨
-
-Requires **Python 3.11+** and **Pillow 13+**.
-
-Pillow 13 provides upstream security fixes, including [CVE-2026-96778](https://github.com/python-pillow/Pillow/security/advisories/GHSA-g7cr-3p24-7wf7), and [requires Python 3.11 or newer](https://pypi.org/project/pillow/13.0.0/). `instagrapi==3.1.0` is the last release compatible with Python 3.10; its Pillow dependency range excludes these fixes. Upgrade to Python 3.11+ before installing instagrapi 3.2.0 or newer.
+- Upstream: https://github.com/subzeroid/instagrapi
+- This is not an official instagrapi project.
 
 ## Installation
 
 ```bash
-pip install instagrapi
+pip install instagrapi-relaxed-types
 ```
 
-Private mobile requests use HTTP/2 through `curl_cffi`, included in the standard installation. `Client()` needs no transport argument, and `login()` uses CAA directly. The previous login remains available as `login_legacy()`. See the [login migration guide](docs/usage-guide/login-migration.md).
+- Package on PyPI: [instagrapi-relaxed-types](https://pypi.org/project/instagrapi-relaxed-types/)
+- The import name is `instagrapi`, the same as upstream.
+  Replace `instagrapi` with `instagrapi-relaxed-types` in your dependencies.
+- Do not install it together with `instagrapi`. Both ship the same `instagrapi` package files and overwrite each other.
 
-The public curl transport uses `curl_cffi`. For Brotli decoding, install the curl extra.
+## Versioning
+
+There is one release per [upstream release](https://github.com/subzeroid/instagrapi/releases).
+
+| | Format | Example |
+|---|---|---|
+| PyPI version | Same as upstream | `3.2.26` |
+| git tag / [GitHub Release](https://github.com/hyeonseungkang/instagrapi-relaxed-types/releases) | `{release}-relaxed` | `3.2.26-relaxed` |
+| Fork-only re-release | `.postN` | `3.2.26.post1` / `3.2.26.post1-relaxed` |
+
+PyPI only accepts [PEP 440](https://peps.python.org/pep-0440/) versions, so the PyPI version cannot carry a `-relaxed` suffix.
+`instagrapi-relaxed-types==3.2.26` is upstream `instagrapi==3.2.26` with the relaxation applied.
+The reasoning is in [design/0002-release-versioning.md](https://github.com/hyeonseungkang/instagrapi-relaxed-types/blob/master/design/0002-release-versioning.md).
+
+## Background
+
+instagrapi validates Instagram Private API responses against the pydantic models in [`instagrapi/types.py`](https://github.com/hyeonseungkang/instagrapi-relaxed-types/blob/master/instagrapi/types.py).
+This validation is strict. When Instagram changes its API and a response loses a field or changes a value's format, instagrapi raises `ValidationError`.
+
+A project that depends on instagrapi works fine as long as the response has the fields it uses.
+Even so, the whole call fails on a schema error.
+Upstream could fix this by following Instagram API changes quickly, but that is not always realistic.
+This fork solves the problem without waiting for upstream.
+
+## How it works
+
+A runtime hook ([`instagrapi/relaxed.py`](https://github.com/hyeonseungkang/instagrapi-relaxed-types/blob/master/instagrapi/relaxed.py)) is attached to `TypesBaseModel`, which every response model inherits.
+When a model class is created, it changes as follows:
+
+- **Missing fields:** every required field becomes `Optional` with a default of `None`. A field missing from the response becomes `None` instead of an error.
+- **Invalid values:** a value in the wrong format (for example `""` for an `HttpUrl` field) is replaced with the field's fallback and logged at WARNING on the `instagrapi.relaxed` logger.
+  - The fallback is the upstream default if the field has one (`bio_links` becomes `[]`), otherwise `None`.
+  - Values rejected by an upstream `@field_validator` follow the same rule.
+  - The log records only the field name and error type, never the response value.
+- **Identity fields stay strict:** `pk`, `id` and `username` are validated as strictly as upstream does, including inside nested models.
+  Upstream code relies on validation errors on these fields to fall back to another endpoint, and to avoid building caches or requests from an unusable identifier.
+- **Valid values:** validation and coercion work as before, and upstream defaults are kept.
+
+The only change to upstream code is two lines in `instagrapi/types.py`: one import, and the parent class of `TypesBaseModel`.
+Fields that upstream adds or changes are relaxed automatically.
+The libcst codemod approach planned at first, and the reasons for choosing this one, are in [design/0001-schema-relaxation-approach.md](https://github.com/hyeonseungkang/instagrapi-relaxed-types/blob/master/design/0001-schema-relaxation-approach.md).
+
+```python
+from instagrapi.types import User
+
+User(pk="1", username="u")  # upstream: ValidationError (full_name etc. missing) / this fork: full_name=None, ...
+User(pk="1")                # ValidationError in both: username is an identity field
+```
+
+## Upstream sync
+
+[`.github/workflows/sync-upstream.yml`](https://github.com/hyeonseungkang/instagrapi-relaxed-types/blob/master/.github/workflows/sync-upstream.yml) checks upstream `master` every 6 hours (it can also be run manually).
+
+1. [`scripts/sync_upstream.sh`](https://github.com/hyeonseungkang/instagrapi-relaxed-types/blob/master/scripts/sync_upstream.sh) merges upstream.
+   - If `instagrapi/types.py` conflicts, it takes upstream's version and re-applies the two lines with [`scripts/apply_relaxed_patch.py`](https://github.com/hyeonseungkang/instagrapi-relaxed-types/blob/master/scripts/apply_relaxed_patch.py) ([libcst](https://github.com/Instagram/LibCST)).
+   - If `README.md` conflicts, it keeps the fork's version.
+   - Upstream CI is not used in this fork. Every file in `.github/workflows/` except the fork's own workflows (`relaxed-tests.yml`, `sync-upstream.yml`, `release.yml`) is deleted during the merge. This includes workflows that upstream adds later, such as `publish.yml`, which publishes to PyPI.
+2. If [`tests_relaxed.py`](https://github.com/hyeonseungkang/instagrapi-relaxed-types/blob/master/tests_relaxed.py) passes, it pushes to `master`.
+3. If another file conflicts, the patch cannot be applied, or the tests fail, it opens a PR from an `upstream-sync/<sha>` branch. Upstream workflows are removed from that branch too, and a branch that is already pending review is never overwritten.
+
+Do not edit `instagrapi/types.py` by hand. It is overwritten with upstream's version on every sync.
+
+Setup:
+- **`SYNC_TOKEN` secret:** register it under Settings → Secrets and variables → Actions → **Secrets** tab → "New repository secret", with the name `SYNC_TOKEN` (not in the Variables tab).
+  The value is a [fine-grained personal access token](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens#creating-a-fine-grained-personal-access-token) for this repository only, with read and write access to Contents, Pull requests and Workflows.
+  It is needed because the merged upstream commits change `.github/workflows`, and pushes of workflow changes are rejected with the default `GITHUB_TOKEN`.
+  The token is passed only to the push and PR steps, never to the steps that install and import upstream code.
+  The token expires, so renew it in time.
+- **Without `SYNC_TOKEN`:** enable "Allow GitHub Actions to create and approve pull requests" under Settings → Actions → General so the PR step works.
+- **Schedules in a fork:** [scheduled workflows may be disabled by default in forks](https://docs.github.com/en/actions/managing-workflow-runs-and-deployments/managing-workflow-runs/disabling-and-enabling-a-workflow). Check in the Actions tab that "Sync upstream" is enabled.
+
+To run it locally:
 
 ```bash
-pip install "instagrapi[curl]"
+git fetch https://github.com/subzeroid/instagrapi.git master
+scripts/sync_upstream.sh FETCH_HEAD   # needs libcst
 ```
 
-For public web endpoints that are sensitive to browser TLS fingerprints:
+## Releases
 
-```python
-cl = Client(public_transport="curl", public_transport_impersonate="chrome136")
-```
+[`.github/workflows/release.yml`](https://github.com/hyeonseungkang/instagrapi-relaxed-types/blob/master/.github/workflows/release.yml) checks upstream release tags every 6 hours (it can also be run manually).
+It releases the oldest upstream release at or after 3.2.26 that has no `{release}-relaxed` tag yet ([`scripts/plan_release.py`](https://github.com/hyeonseungkang/instagrapi-relaxed-types/blob/master/scripts/plan_release.py)).
 
-See the [public transport guide](docs/usage-guide/public-transport.md) for live comparison results and caveats.
+1. **Release commit** ([`scripts/build_release.sh`](https://github.com/hyeonseungkang/instagrapi-relaxed-types/blob/master/scripts/build_release.sh)): one commit on top of the upstream release tag, then tagged. It contains:
+   - the fork's files
+   - the `types.py` patch
+   - upstream workflows removed
+   - the name and version changed in `pyproject.toml` ([`scripts/relax_pyproject.py`](https://github.com/hyeonseungkang/instagrapi-relaxed-types/blob/master/scripts/relax_pyproject.py)). This change exists only in the release commit; `pyproject.toml` on `master` stays as upstream has it.
+2. **Check:** installs the built wheel and runs the tests.
+3. **PyPI upload:** uses [trusted publishing](https://docs.pypi.org/trusted-publishers/).
+4. **Tag push and GitHub Release:** pushes the tag and creates a GitHub Release with the wheel and sdist attached.
 
-Private mobile API requests use curl and HTTP/2 by default. See the [private HTTP/2 transport guide](docs/usage-guide/interactions.md#private-http2-transport) for saved-session setup, requirements and limitations.
+To re-release a fork-only fix, enter `upstream_tag` (for example `3.2.26`) and `post` (for example `1`) under Actions → Release → Run workflow.
+Releases run only from `master`; running the workflow from another branch does nothing.
 
-TLS certificate verification is enabled by default. For a trusted debugging MITM proxy, prefer `Client(tls_verify="/path/to/proxy-ca.pem")`; use `Client(tls_verify=False)` only for temporary local debugging because it allows session interception.
+If the build or the wheel test fails, `master` gets a `{version}-relaxed-failed` marker tag.
+- Scheduled runs skip releases with that marker and move on to the next one, so one upstream tag that cannot be released does not block the later ones.
+- After fixing the cause, set `upstream_tag` in Run workflow to release it again. The marker is removed on success.
+- Failures that may be temporary, such as PyPI or GitHub errors, are not marked and are retried on the next scheduled run.
 
-If your project uses [uv](https://docs.astral.sh/uv/), you can add the package with:
+Setup:
+- **PyPI pending publisher:** register it at https://pypi.org/manage/account/publishing/ with these values:
+  - project: `instagrapi-relaxed-types`
+  - owner: `hyeonseungkang`
+  - repository: `instagrapi-relaxed-types`
+  - workflow: `release.yml`
+  - environment: `pypi`
+- **`pypi` environment:** limit the deployment branches of `pypi` to `master` under Settings → Environments.
+- **`SYNC_TOKEN`:** the same secret as the sync. The tag's history contains upstream workflow changes, so pushing it needs the Workflows permission.
+
+## Tests
+
+They run without an Instagram account.
 
 ```bash
-uv add instagrapi
+pytest tests_relaxed.py tests_release.py
+python scripts/apply_relaxed_patch.py --check   # is the types.py patch applied?
 ```
 
-Or install it into the active virtual environment:
+[`tests_relaxed.py`](https://github.com/hyeonseungkang/instagrapi-relaxed-types/blob/master/tests_relaxed.py) finds every pydantic model in the `instagrapi` package and checks it.
+It fails if a model does not inherit `TypesBaseModel` and is therefore not relaxed.
+[`tests_release.py`](https://github.com/hyeonseungkang/instagrapi-relaxed-types/blob/master/tests_release.py) covers the release planner and the `pyproject.toml` rewrite.
 
-```bash
-uv pip install instagrapi
-```
+## Limitations
 
-Video uploads can use a built-in MP4 metadata parser when you provide `thumbnail=...`. Automatic thumbnail generation, `StoryBuilder`, and video/audio composition still need the optional video dependencies, MoviePy `2.2.1`, and executable `ffmpeg`:
-
-```bash
-pip install "instagrapi[video]"
-pip install --no-deps "moviepy==2.2.1"
-```
-
-MoviePy `2.2.1` currently declares `Pillow<12`, but instagrapi requires `Pillow>=13.0.0,<14` for upstream security fixes; install MoviePy with `--no-deps` to retain that dependency range. If your project imports MoviePy directly, migrate any MoviePy `1.x` code from `moviepy.editor`, `set_*`, `resize`, and `subclip` APIs to the MoviePy `2.x` API before upgrading.
-
-Android users should see [Pydroid and ffmpeg](docs/usage-guide/pydroid.md) and [Termux](docs/usage-guide/termux.md).
-
-## Quick Start
-
-``` python
-from instagrapi import Client
-
-cl = Client()
-cl.login(ACCOUNT_USERNAME, ACCOUNT_PASSWORD)
-
-user_id = cl.user_id_from_username(ACCOUNT_USERNAME)
-medias = cl.user_medias(user_id, 20)
-```
-
-## Runnable Examples
-
-Practical scripts live in [examples/README.md](examples/README.md). They cover session login, public lookups, media
-downloads, feed uploads, Reels and Trial Reels, story uploads, Direct messages, proxies, challenge handling, and optional
-curl-backed public transport.
-
-## Session Persistence
-
-``` python
-from instagrapi import Client
-
-cl = Client()
-cl.login(USERNAME, PASSWORD)
-cl.dump_settings("session.json")
-
-# reload later; the saved session is validated before reuse
-cl = Client()
-cl.load_settings("session.json")
-cl.login(USERNAME, PASSWORD)
-cl.dump_settings("session.json")
-```
-
-`login()` reuses a valid saved session. If Instagram rejects that session with
-`login_required`, instagrapi clears the stale authorization and logs in again
-with the supplied credentials. Dump the settings after login so a refreshed
-session is persisted.
-
-If you want more explicit control over the loaded session object:
-
-```python
-from instagrapi import Client
-
-cl = Client()
-cl.set_settings(cl.load_settings("session.json"))
-cl.login(USERNAME, PASSWORD)
-cl.dump_settings("session.json")
-```
-
-### Login using a sessionid
-
-``` python
-from instagrapi import Client
-
-cl = Client()
-cl.login_by_sessionid("<your_sessionid>")
-```
-
-`login_by_sessionid()` is best treated as a lightweight compatibility path. For long-lived automation, prefer the normal `login() -> dump_settings() -> load_settings()/set_settings()` session flow.
-
-If a browser/web `sessionid` returns `login_required` or logs the browser out, Instagram rejected that session for the private mobile API. Use a stable password login once, save settings with `dump_settings()`, and reuse those settings instead of repeatedly importing browser cookies.
-
-## Typical Tasks
-
-### List and download another user's posts
-
-``` python
-from instagrapi import Client
-
-cl = Client()
-cl.login(USERNAME, PASSWORD)
-
-target_id = cl.user_id_from_username("target_user")
-posts = cl.user_medias(target_id, amount=10)
-for media in posts:
-    # download photos to the current folder
-    cl.photo_download(media.pk)
-```
-See [examples/session_login.py](examples/session_login.py) for a standalone script demonstrating these login methods.
-
-### Search locations by name or exact pk
-
-The name lookup below uses the legacy web search route and can raise `ClientNotFoundError` on HTTP 404. Use `fbsearch_places()` for mobile place search.
-
-```python
-from instagrapi import Client
-
-cl = Client()
-cl.login(USERNAME, PASSWORD)
-
-places = cl.location_search_name("Times Square")
-place = places[0]
-same_place = cl.location_search_pk(place.pk)
-
-print(same_place.name, same_place.pk)
-```
-
-### Send and read Direct messages
-
-```python
-from instagrapi import Client
-
-cl = Client()
-cl.login(USERNAME, PASSWORD)
-
-target_id = cl.user_id_from_username("target_user")
-sent = cl.direct_send("Hello from instagrapi", user_ids=[target_id])
-print("sent", sent.id)
-
-threads = cl.direct_threads(amount=5)
-for thread in threads:
-    last_message = thread.messages[0] if thread.messages else None
-    print(thread.id, thread.thread_title, last_message.text if last_message else "")
-```
-
-### Work with Direct messages over Realtime MQTT
-
-Realtime MQTT support is experimental. It opens Instagram's private MQTToT
-connection after login, emits live callbacks, and uses the same `Client.proxy`
-settings as HTTP requests. The realtime client can receive Direct message sync
-events and publish lightweight Direct actions such as text, reactions, typing,
-and seen state. Use the regular `direct_*` methods for media sends and full
-thread management.
-
-```python
-import json
-
-from instagrapi import Client
-
-cl = Client()
-cl.login(USERNAME, PASSWORD)
-
-
-def handle_direct_message(payload):
-    print(json.dumps(payload, indent=2, ensure_ascii=False))
-
-
-cl.realtime_on("message", handle_direct_message)
-
-rt = cl.realtime_connect()
-rt.direct_subscribe()
-
-try:
-    rt.ping()
-    rt.direct_send_text(THREAD_ID, "Hello from MQTT")
-    while True:
-        rt.read_once()
-finally:
-    cl.realtime_disconnect()
-```
-
-See the full [Realtime MQTT guide](docs/usage-guide/realtime.md) for lower-level
-subscriptions and event details.
-
-### Receive Direct push notifications over FBNS
-
-FBNS uses Instagram's separate push MQTT connection and registers an Android
-push token for the logged-in session. It is useful when you need push payloads
-such as Direct notification callbacks.
-
-```python
-import json
-
-from instagrapi import Client
-
-cl = Client()
-cl.login(USERNAME, PASSWORD)
-
-
-def handle_push(payload):
-    print(json.dumps(payload, indent=2, ensure_ascii=False))
-
-
-cl.fbns_on("push", handle_push)
-fbns = cl.fbns_connect()
-
-try:
-    fbns.ping()
-    while True:
-        cl.fbns_read_once()
-finally:
-    cl.fbns_disconnect()
-```
-
-## Features
-
-* Uses [Web API](https://subzeroid.github.io/instagrapi/usage-guide/fundamentals.html) and [Mobile API](https://subzeroid.github.io/instagrapi/usage-guide/fundamentals.html) flows where available
-* Supports login by password, 2FA, 8-digit backup codes, `sessionid`, and [Bloks 2FA](https://subzeroid.github.io/instagrapi/usage-guide/totp.html#bloks-two-factor-flow) fallback/helpers for newer verification flows
-* Includes email/SMS-based [challenge resolver](https://subzeroid.github.io/instagrapi/usage-guide/challenge_resolver.html) hooks
-* Uploads and downloads photos, videos, albums, IGTV, reels, and stories
-* Works with users, media, comments, locations, hashtags, collections, notes, direct messages, and insights
-* Exposes account notification setting helpers with typed notification categories
-* Supports story building with mentions, hashtags, link stickers, and media stickers
-* Includes helpers for current location search and Direct message workflows
-* Supports mobile follower sorting with `date_followed_latest` and `date_followed_earliest`
-* App-side discovery surfaces: `chaining`, `fetch_suggestion_details`, `discover_recommended_accounts_for_category_v1`, `user_stream_*`, `user_web_profile_info_v1`
-* v2 search SERPs: `media_search`, `fbsearch_accounts_v2`, `fbsearch_reels_v2`, `fbsearch_topsearch_v2`, `fbsearch_typehead`
-* Alternative media-info path (`media_info_v2`) for ad-tagged / sponsored media that the canonical endpoint refuses
-* Experimental Realtime MQTT helpers for live events, Direct message sync, lightweight Direct actions, and FBNS push callbacks
-
-Anonymous/public web paths are best treated as opportunistic rather than guaranteed. Instagram can change or restrict them independently of the library, so production-grade workflows should prefer authenticated sessions.
-
-## Documentation And Support
-
-API reference and full usage guide live at [subzeroid.github.io/instagrapi](https://subzeroid.github.io/instagrapi/):
-
-* [Documentation index](https://subzeroid.github.io/instagrapi/)
-* [Getting Started](https://subzeroid.github.io/instagrapi/getting-started.html)
-* [Usage Guide](https://subzeroid.github.io/instagrapi/usage-guide/fundamentals.html)
-* [Interactions reference](https://subzeroid.github.io/instagrapi/usage-guide/interactions.html)
-* [Best Practices](https://subzeroid.github.io/instagrapi/usage-guide/best-practices.html) for sessions, proxies, and anti-abuse handling
-* [Handle Exceptions](https://subzeroid.github.io/instagrapi/usage-guide/handle_exception.html) for centralizing `429`, challenge, and relogin logic
-* [GitHub Discussions](https://github.com/subzeroid/instagrapi/discussions)
-* Support chat in Telegram: [aiograpi_support](https://t.me/aiograpi_support) — the previous `@instagrapi` group was restricted by Meta and is no longer maintained
-
-For other languages, consider [instagrapi-rest](https://github.com/subzeroid/instagrapi-rest). For async Python, see [aiograpi](https://github.com/subzeroid/aiograpi).
-
-## Tutorials
-
-Hands-on guides for real instagrapi work — login flows, sessions, proxies, scraping, posting, error handling — live at [instagrapi.com/guides](https://instagrapi.com/guides/):
-
-* [Instagram Private API in Python](https://instagrapi.com/guides/instagram-private-api-python/) — pillar walkthrough: login, sessions, fetching, posting
-* [2FA and `challenge_required`](https://instagrapi.com/guides/instagrapi-2fa-challenge/)
-* [Session persistence: file, Redis, and Postgres patterns](https://instagrapi.com/guides/instagrapi-session-persistence/)
-* [Configuring proxies (HTTP, SOCKS5, residential)](https://instagrapi.com/guides/instagrapi-proxy-setup/)
-* [Instagram scraper in Python: a working setup](https://instagrapi.com/guides/instagram-scraper-python/)
-* [Upload a photo from Python](https://instagrapi.com/guides/instagrapi-upload-photo-python/)
-* [Download Instagram stories](https://instagrapi.com/guides/instagrapi-download-stories-python/)
-* [Common errors reference](https://instagrapi.com/guides/errors/) — `bad_password`, `challenge_required`, `login_required`, `please_wait_a_few_minutes`, `feedback_required`, `proxy_address_is_blocked`
-* [`BadPassword`: correct password rejected by Instagram](https://instagrapi.com/guides/errors/bad-password/) — proxy/IP/device/session trust troubleshooting
-* [Framework integrations](https://instagrapi.com/guides/integrations/) — Django, FastAPI, Celery, Docker, AWS Lambda
-
-Comparing instagrapi to other tools:
-
-* [instagrapi vs Instaloader](https://instagrapi.com/compare/instaloader/) — download-only vs authenticated automation
-* [instagrapi vs aiograpi](https://instagrapi.com/guides/instagrapi-vs-aiograpi/) — sync or async
-* [Instagram API libraries by language](https://instagrapi.com/guides/instagram-api-libraries-by-language/) — what's actually maintained in 2026
-
-
-<details>
-    <summary>Additional example</summary>
-
-```python
-from instagrapi import Client
-from instagrapi.types import StoryMention, StoryMedia, StoryLink, StoryHashtag
-
-cl = Client()
-cl.login(USERNAME, PASSWORD, verification_code="<2FA CODE HERE>")
-
-media_pk = cl.media_pk_from_url("https://www.instagram.com/p/CGgDsi7JQdS/")
-media_path = cl.video_download(media_pk)
-subzeroid = cl.user_info_by_username("subzeroid")
-hashtag = cl.hashtag_info("dhbastards")
-
-cl.video_upload_to_story(
-    media_path,
-    "Credits @subzeroid",
-    mentions=[StoryMention(user=subzeroid, x=0.49892962, y=0.703125, width=0.8333333333333334, height=0.125)],
-    links=[StoryLink(webUri="https://github.com/subzeroid/instagrapi")],
-    hashtags=[StoryHashtag(hashtag=hashtag, x=0.23, y=0.32, width=0.5, height=0.22)],
-    medias=[StoryMedia(media_pk=media_pk, x=0.5, y=0.5, width=0.6, height=0.8)],
-)
-```
-</details>
-
-## Related Projects
-
-If you need async Python, use [aiograpi](https://github.com/subzeroid/aiograpi).
-
-For other languages, see [instagrapi-rest](https://github.com/subzeroid/instagrapi-rest).
-For hosted production Instagram API infrastructure, see [HikerAPI](https://hikerapi.com/).
-
-Related services:
-
-* [Cloqly](https://cloqly.com/register?ref=58dbf70f) for premium rotating proxies and stable automation traffic
-* [DataLikers](https://datalikers.com/p/S9Lv5vBy) for Instagram MCP, Cache API, and datasets
-* [LamaTok](https://lamatok.com/p/B9ScEYIQ) for TikTok API access, automation, and data workflows
-* [InstaSurfBot](https://t.me/InstaSurfBot) for downloading Instagram media in Telegram
-* [OSINTagramBot](https://t.me/OSINTagramBot) for Instagram OSINT in Telegram
-* [insto](https://github.com/subzeroid/insto) for interactive Instagram OSINT from the terminal (HikerAPI or aiograpi backend)
-
-### [HikerAPI Affiliate Program](https://hikerapi.com/help/affiliate)
-
-Refer users to HikerAPI and earn a percentage of their API spending:
-
-| Plan | Commission |
-|------|------------|
-| Start trial plan ($0.02/req) | **50%** |
-| Standard ($0.001/req) | **25%** |
-| Business ($0.00069/req) | **15%** |
-| Ultra ($0.0006/req) | **10%** |
-
-**Extras:** 2-level referral system, no caps, lifetime attribution
-
-**Payouts:** USDT / USDC (TRC-20 or ERC-20), minimum 20 USDT, request anytime from the dashboard
-
-## Contributing
-
-[![List of contributors](https://opencollective.com/instagrapi/contributors.svg?width=890&button=0)](https://github.com/subzeroid/instagrapi/graphs/contributors)
-
-For local setup, tests, linting, and pull request expectations, see [CONTRIBUTING.md](CONTRIBUTING.md) and the [development guide](https://subzeroid.github.io/instagrapi/development-guide.html).
-
-Maintainer release commands:
-
-```bash
-git tag -a X.Y.Z -m "Release X.Y.Z"
-git push origin X.Y.Z
-```
-
-The tag-based `publish.yml` workflow publishes to PyPI via trusted publishing and creates the GitHub release.
+- Direct key access in `instagrapi/extractors.py` (`data["id"]` and so on) is unchanged. If a key is missing from the response, a `KeyError` can be raised there.
+- Invalid data that upstream rejected on purpose is now accepted and replaced with fallbacks (`None` or the upstream default). Invalid values are logged at WARNING on the `instagrapi.relaxed` logger.
 
 ## License
 
-`instagrapi` is distributed under the [MIT License](LICENSE).
+[MIT License](https://github.com/hyeonseungkang/instagrapi-relaxed-types/blob/master/LICENSE), the same as upstream.
