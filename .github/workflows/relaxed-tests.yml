@@ -1,0 +1,23 @@
+# instagrapi-relaxed-types: offline tests for the relaxed pydantic schemas.
+name: Relaxed types
+
+on:
+  push:
+    branches: [ "master" ]
+  pull_request: {}
+  workflow_dispatch: {}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - name: Install package
+        run: python -m pip install . pytest libcst
+      - name: Check types.py patch is applied
+        run: python scripts/apply_relaxed_patch.py --check
+      - name: Run relaxed-types tests
+        run: pytest -v tests_relaxed.py

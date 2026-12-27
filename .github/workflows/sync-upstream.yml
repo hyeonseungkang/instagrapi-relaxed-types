@@ -1,0 +1,147 @@
+# instagrapi-relaxed-types: follow upstream subzeroid/instagrapi master.
+#
+# 1. scripts/sync_upstream.sh merges upstream master and re-applies the
+#    TypesBaseModel patch with libcst (scripts/apply_relaxed_patch.py).
+# 2. tests_relaxed.py runs on the merged result.
+# 3. Tests pass -> push master.
+#    Conflict in other files, patch failure or test failure -> push a sync branch and open a PR.
+#
+# Setup:
+# - SYNC_TOKEN secret: fine-grained PAT on this repo with Contents, Pull requests
+#   and Workflows read/write. Needed because upstream also changes
+#   .github/workflows, and GITHUB_TOKEN may not push workflow changes.
+#   Falls back to GITHUB_TOKEN when unset.
+# - With GITHUB_TOKEN, also allow "GitHub Actions to create and approve pull requests"
+#   (Settings > Actions > General) so the PR step can run.
+name: Sync upstream
+
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch: {}
+
+concurrency:
+  group: sync-upstream
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pull-requests: write
+
+env:
+  UPSTREAM_URL: https://github.com/subzeroid/instagrapi.git
+  UPSTREAM_BRANCH: master
+  TARGET_BRANCH: master
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      # The token is not stored in .git/config: later steps install and import
+      # upstream code. Only the push and PR steps get it.
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ env.TARGET_BRANCH }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+
+      - name: Fetch upstream
+        id: fetch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add upstream "$UPSTREAM_URL"
+          git fetch --no-tags upstream "$UPSTREAM_BRANCH"
+          upstream_sha=$(git rev-parse FETCH_HEAD)
+          echo "upstream_sha=$upstream_sha" >> "$GITHUB_OUTPUT"
+          echo "short_sha=${upstream_sha:0:7}" >> "$GITHUB_OUTPUT"
+          if git merge-base --is-ancestor "$upstream_sha" HEAD; then
+            echo "Already up to date with upstream $upstream_sha"
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Merge upstream and re-apply patch
+        id: merge
+        if: steps.fetch.outputs.changed == 'true'
+        env:
+          UPSTREAM_SHA: ${{ steps.fetch.outputs.upstream_sha }}
+        run: |
+          python -m pip install --upgrade pip libcst
+          set +e
+          scripts/sync_upstream.sh "$UPSTREAM_SHA"
+          code=$?
+          set -e
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          if [ "$code" -ne 0 ] && [ "$code" -ne 3 ] && [ "$code" -ne 4 ]; then
+            exit "$code"
+          fi
+
+      - name: Install merged package
+        if: steps.merge.outputs.code == '0'
+        run: python -m pip install . pytest
+
+      - name: Run relaxed-types tests
+        id: test
+        if: steps.merge.outputs.code == '0'
+        continue-on-error: true
+        run: pytest -v tests_relaxed.py
+
+      - name: Push to master
+        if: steps.merge.outputs.code == '0' && steps.test.outcome == 'success'
+        env:
+          TOKEN: ${{ secrets.SYNC_TOKEN || secrets.GITHUB_TOKEN }}
+        run: |
+          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
+          git -c http.https://github.com/.extraheader="AUTHORIZATION: basic $auth" push origin "HEAD:$TARGET_BRANCH"
+
+      - name: Open PR for manual review
+        id: pr
+        if: steps.merge.outputs.code == '3' || steps.merge.outputs.code == '4' || steps.test.outcome == 'failure'
+        env:
+          UPSTREAM_SHA: ${{ steps.fetch.outputs.upstream_sha }}
+          SHORT_SHA: ${{ steps.fetch.outputs.short_sha }}
+          CODE: ${{ steps.merge.outputs.code }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          TOKEN: ${{ secrets.SYNC_TOKEN || secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.SYNC_TOKEN || secrets.GITHUB_TOKEN }}
+        run: |
+          branch="upstream-sync/$SHORT_SHA"
+          # Never overwrite a pending review branch: a maintainer may have
+          # pushed conflict resolutions to it.
+          if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
+            echo "::warning::Upstream sync for $SHORT_SHA is already pending review on $branch"
+            echo "pending=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
+          push() { git -c http.https://github.com/.extraheader="AUTHORIZATION: basic $auth" push origin "$@"; }
+          case "$CODE" in
+            3)
+              # Push upstream itself; the PR shows the conflicts to resolve.
+              push "$UPSTREAM_SHA:refs/heads/$branch"
+              reason="Merging upstream conflicts in files the sync script does not manage:"$'\n\n'"$(sed 's/^/- `/; s/$/`/' conflicts.txt)"
+              ;;
+            4)
+              push "$UPSTREAM_SHA:refs/heads/$branch"
+              reason="\`scripts/apply_relaxed_patch.py\` could not patch upstream's \`instagrapi/types.py\` (\`TypesBaseModel\` changed shape). See the workflow log."
+              ;;
+            *)
+              push "HEAD:refs/heads/$branch"
+              reason="Merged and patched, but \`tests_relaxed.py\` failed. The relaxed schemas may no longer apply to every model."
+              ;;
+          esac
+          title="Sync upstream instagrapi $SHORT_SHA"
+          body="$reason"$'\n\n'"Upstream commit: subzeroid/instagrapi@$UPSTREAM_SHA"$'\n'"Workflow run: $RUN_URL"
+          gh pr create --base "$TARGET_BRANCH" --head "$branch" --title "$title" --body "$body"
+
+      - name: Fail when manual review is needed
+        if: steps.pr.outcome == 'success' && steps.pr.outputs.pending != 'true'
+        run: |
+          echo "::error::Upstream sync needs manual review (see the opened PR)."
+          exit 1

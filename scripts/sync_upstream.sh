@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+# Merge an upstream instagrapi commit into the current branch and re-apply the
+# instagrapi-relaxed-types patch. Used by .github/workflows/sync-upstream.yml;
+# also runnable locally:  scripts/sync_upstream.sh <upstream-commit>
+#
+# Conflicts are resolved automatically only in files the fork manages:
+#   instagrapi/types.py  take upstream, then re-apply the patch with libcst
+#   README.md            keep the fork's README
+# Anything else is left for a human.
+#
+# Exit codes: 0 merged and committed (or already up to date)
+#             3 conflicts in other files (merge aborted; listed in conflicts.txt)
+#             4 the patch script could not patch types.py (merge aborted)
+set -euo pipefail
+
+upstream_sha=$(git rev-parse --verify "${1:?usage: sync_upstream.sh <upstream-commit>}^{commit}")
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+take_upstream=("instagrapi/types.py")
+keep_fork=("README.md")
+
+if git merge-base --is-ancestor "$upstream_sha" HEAD; then
+  echo "Already up to date with upstream $upstream_sha"
+  exit 0
+fi
+
+git merge --no-edit --no-commit --no-ff "$upstream_sha" || true
+if ! git rev-parse -q --verify MERGE_HEAD >/dev/null; then
+  echo "git merge did not start; see output above" >&2
+  exit 1
+fi
+
+: > conflicts.txt
+while IFS= read -r file; do
+  if [[ " ${take_upstream[*]} " == *" $file "* ]]; then
+    git checkout --theirs -- "$file" && git add -- "$file"
+    echo "Resolved $file with upstream's version"
+  elif [[ " ${keep_fork[*]} " == *" $file "* ]]; then
+    git checkout --ours -- "$file" && git add -- "$file"
+    echo "Resolved $file with the fork's version"
+  else
+    echo "$file" >> conflicts.txt
+  fi
+done < <(git diff --name-only --diff-filter=U)
+
+if [[ -s conflicts.txt ]]; then
+  echo "Unresolved conflicts:" >&2
+  cat conflicts.txt >&2
+  git merge --abort
+  exit 3
+fi
+
+if ! python "$here/apply_relaxed_patch.py"; then
+  git merge --abort
+  rm -f conflicts.txt
+  exit 4
+fi
+git add instagrapi/types.py
+git commit --no-edit -m "Merge upstream instagrapi ${upstream_sha:0:7}"
+rm -f conflicts.txt
