@@ -6,6 +6,8 @@
 # Conflicts are resolved automatically only in files the fork manages:
 #   instagrapi/types.py  take upstream, then re-apply the patch with libcst
 #   README.md            keep the fork's README
+#   .github/workflows/*  upstream CI is disabled in the fork: every workflow
+#                        except the fork's own is deleted after the merge
 # Anything else is left for a human.
 #
 # Exit codes: 0 merged and committed (or already up to date)
@@ -17,6 +19,7 @@ upstream_sha=$(git rev-parse --verify "${1:?usage: sync_upstream.sh <upstream-co
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 take_upstream=("instagrapi/types.py")
 keep_fork=("README.md")
+fork_workflows=(".github/workflows/relaxed-tests.yml" ".github/workflows/sync-upstream.yml")
 
 if git merge-base --is-ancestor "$upstream_sha" HEAD; then
   echo "Already up to date with upstream $upstream_sha"
@@ -30,8 +33,15 @@ if ! git rev-parse -q --verify MERGE_HEAD >/dev/null; then
 fi
 
 : > conflicts.txt
+is_upstream_workflow() {
+  [[ "$1" == .github/workflows/* && " ${fork_workflows[*]} " != *" $1 "* ]]
+}
+
 while IFS= read -r file; do
-  if [[ " ${take_upstream[*]} " == *" $file "* ]]; then
+  if is_upstream_workflow "$file"; then
+    git rm -q -f -- "$file"
+    echo "Removed upstream workflow $file (conflict)"
+  elif [[ " ${take_upstream[*]} " == *" $file "* ]]; then
     git checkout --theirs -- "$file" && git add -- "$file"
     echo "Resolved $file with upstream's version"
   elif [[ " ${keep_fork[*]} " == *" $file "* ]]; then
@@ -55,5 +65,13 @@ if ! python "$here/apply_relaxed_patch.py"; then
   exit 4
 fi
 git add instagrapi/types.py
+
+while IFS= read -r file; do
+  if is_upstream_workflow "$file"; then
+    git rm -q -f -- "$file"
+    echo "Removed upstream workflow $file"
+  fi
+done < <(git ls-files -- .github/workflows)
+
 git commit --no-edit -m "Merge upstream instagrapi ${upstream_sha:0:7}"
 rm -f conflicts.txt

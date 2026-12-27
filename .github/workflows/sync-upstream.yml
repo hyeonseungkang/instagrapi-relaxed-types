@@ -2,6 +2,7 @@
 #
 # 1. scripts/sync_upstream.sh merges upstream master and re-applies the
 #    TypesBaseModel patch with libcst (scripts/apply_relaxed_patch.py).
+#    Upstream CI is disabled: every upstream workflow file is deleted in the merge.
 # 2. tests_relaxed.py runs on the merged result.
 # 3. Tests pass -> push master.
 #    Conflict in other files, patch failure or test failure -> push a sync branch and open a PR.
