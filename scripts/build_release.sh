@@ -23,6 +23,7 @@ fork_paths=(
   scripts
   design
   README.md
+  README.ko.md
   .github/workflows/relaxed-tests.yml
   .github/workflows/sync-upstream.yml
   .github/workflows/release.yml

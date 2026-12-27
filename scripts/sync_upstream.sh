@@ -5,7 +5,7 @@
 #
 # Conflicts are resolved automatically only in files the fork manages:
 #   instagrapi/types.py  take upstream, then re-apply the patch with libcst
-#   README.md            keep the fork's README
+#   README.md, README.ko.md  keep the fork's README
 #   .github/workflows/*  upstream CI is disabled in the fork: every workflow
 #                        except the fork's own is deleted after the merge
 # Anything else is left for a human.
@@ -21,7 +21,7 @@ set -euo pipefail
 upstream_sha=$(git rev-parse --verify "${1:?usage: sync_upstream.sh <upstream-commit>}^{commit}")
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 take_upstream=("instagrapi/types.py")
-keep_fork=("README.md")
+keep_fork=("README.md" "README.ko.md")
 fork_workflows=(".github/workflows/relaxed-tests.yml" ".github/workflows/sync-upstream.yml" ".github/workflows/release.yml")
 
 if git merge-base --is-ancestor "$upstream_sha" HEAD; then
