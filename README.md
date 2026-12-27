@@ -1,233 +1,83 @@
-  > ### 🐰 Try Bunny CDN
-  > Lightning-fast global CDN with storage from **$0.01/GB**
-  >
-  > 🥕 No egress fees  🥕 14-day free trial  🥕 Crypto payments
-  >
-  > [**Start Free Trial →**](https://bunny.net?ref=73f3vd6eq3)
+# instagrapi-relaxed-types
 
+[instagrapi](https://github.com/subzeroid/instagrapi)의 pydantic 스키마 검증을 느슨하게 만든 fork입니다.
 
-If you want to work with Instagrapi (business interests), we strongly advise you to prefer [HikerAPI SaaS](https://hikerapi.com/p/bkXQlaVe) project.
-However, you won't need to spend weeks or even months setting it up.
-The best service available today is [HikerAPI SaaS](https://hikerapi.com/p/bkXQlaVe), which handles 4–5 million daily requests, provides support around-the-clock, and offers partners a special rate.
-In many instances, our clients tried to save money and preferred instagrapi, but in our experience, they ultimately returned to [HikerAPI SaaS](https://hikerapi.com/p/bkXQlaVe) after spending much more time and money.
-It will be difficult to find good accounts, good proxies, or resolve challenges, and IG will ban your accounts.
+- Upstream: https://github.com/subzeroid/instagrapi
 
-The instagrapi more suits for testing or research than a working business!
+## 배경
 
-✨ [aiograpi - Asynchronous Python library for Instagram Private API](https://github.com/subzeroid/aiograpi) ✨
+instagrapi는 Instagram Private API 응답을 `instagrapi/types.py`에 정의된 pydantic 모델로 검증합니다.
+이 검증이 매우 엄격해서, Instagram이 API를 바꿔 응답에 일부 필드가 빠지거나 값의 형식이 달라지면 `ValidationError`가 발생합니다.
 
-### We recommend using our services:
+instagrapi에 의존하는 프로젝트는 응답에 자신이 쓰는 필드만 있으면 기능상 문제가 없습니다.
+그런데도 스키마 오류 때문에 호출 전체가 실패합니다.
+upstream이 Instagram API 변경을 빠르게 따라가면 해결되는 문제지만 현실적인 제약이 있습니다.
+이 fork는 upstream의 대응을 기다리지 않고 이 문제를 해결하기 위해 만들었습니다.
 
-* [VirtualWallet](https://virtallet.com/) Free crypto calculator — track all your assets in one place
-* [Cloqly](https://cloqly.com/register?ref=58dbf70f) for Rotating Proxies 🔒
-* [HikerAPI](https://hikerapi.com/p/bkXQlaVe) for Instagram API ⚡⚡⚡
-* [DataLikers](https://datalikers.com/p/S9Lv5vBy) for Instagram Datasets, MCP and CacheAPI 🚀
-* [LamaTok](https://lamatok.com/p/B9ScEYIQ) for TikTok API 🔥
-* [InstaSurfBot](https://t.me/InstaSurfBot) telegram bot for downloading medias from Instagram ❤️
-* [OSINTagramBot](https://t.me/OSINTagramBot) telegram bot for OSINT on Instagram 🕵️‍♂️
+## 방식
 
+모든 응답 모델이 상속하는 `TypesBaseModel`에 런타임 훅을 붙였습니다(`instagrapi/relaxed.py`).
+모델 클래스가 만들어질 때 다음과 같이 바뀝니다.
 
-### 💰 [HikerAPI Affiliate Program](https://hikerapi.com/help/affiliate) — Up to 50% Commission!
+- **필드 누락:** 필수 필드는 모두 `Optional`(기본값 `None`)이 됩니다. 응답에 필드가 없으면 오류 대신 `None`이 들어갑니다.
+- **값 형식 오류:** 형식이 맞지 않는 값(예: `HttpUrl` 필드에 `""`)은 `None`으로 바뀌고, `instagrapi.relaxed` logger에 WARNING으로 기록됩니다.
+- **값이 정상일 때:** 지금처럼 검증하고 변환하며, upstream이 정한 기본값도 그대로입니다.
 
-Refer users to HikerAPI and earn a percentage of their API spending:
-
-| Plan | Commission |
-|------|------------|
-| Start ($0.02/req) | **50%** |
-| Standard ($0.001/req) | **25%** |
-| Business ($0.00069/req) | **15%** |
-| Ultra ($0.0006/req) | **10%** |
-
-**How it works:**
-1. Create your promo code in the [dashboard](https://hikerapi.com/affiliate)
-2. Share it with your audience (in your GitHub repositories)
-3. Earn commission on every request they make
-
-**Payouts:** USDT (TRC-20 or ERC-20), minimum $500
-
-------
-
-[![Package](https://github.com/subzeroid/instagrapi/actions/workflows/python-package.yml/badge.svg?branch=master&1)](https://github.com/subzeroid/instagrapi/actions/workflows/python-package.yml)
-[![PyPI](https://img.shields.io/pypi/v/instagrapi)](https://pypi.org/project/instagrapi/)
-![PyPI - Python Version](https://img.shields.io/pypi/pyversions/instagrapi)
-![Checked with mypy](https://img.shields.io/badge/mypy-checked-blue)
-
-Features:
-
-* Getting public data of user, posts, stories, highlights, followers and following users
-* Getting public email and phone number, if the user specified them in his business profile
-* Getting public data of post, story, album, Reels, IGTV data and the ability to download content
-* Getting public data of hashtag and location data, as well as a list of posts for them
-* Getting public data of all comments on a post and a list of users who liked it
-* Management of [proxy](https://cloqly.com/register?ref=58dbf70f), mobile devices and challenge resolver
-* Login by username and password, sessionid and support 2FA
-* Managing messages and threads for Direct and attach files
-* Download and upload a Photo, Video, IGTV, Reels, Albums and Stories
-* Work with Users, Posts, Comments, Insights, Collections, Location and Hashtag
-* Insights by account, posts and stories
-* Like, following, commenting, editing account (Bio) and much more else
-
-# instagrapi - Unofficial Instagram API for Python
-
-Fast and effective Instagram Private API wrapper (public+private requests and challenge resolver) without selenium. Use the most recent version of the API from Instagram, which was obtained using reverse-engineering with Charles Proxy and [Proxyman](https://proxyman.io/).
-
-*Instagram API valid for **25 May 2025** (last reverse-engineering check)*
-
-Support **Python >= 3.9**
-
-For any other languages (e.g. C++, C#, F#, D, [Golang](https://github.com/subzeroid/instagrapi-rest/tree/main/golang), Erlang, Elixir, Nim, Haskell, Lisp, Closure, Julia, R, Java, Kotlin, Scala, OCaml, JavaScript, Crystal, Ruby, Rust, [Swift](https://github.com/subzeroid/instagrapi-rest/tree/main/swift), Objective-C, Visual Basic, .NET, Pascal, Perl, Lua, PHP and others), I suggest using [instagrapi-rest](https://github.com/subzeroid/instagrapi-rest) or [HikerAPI](https://hikerapi.com/p/bkXQlaVe)
-
-[Support Chat in Telegram](https://t.me/instagrapi)
-![](https://gist.githubusercontent.com/m8rge/4c2b36369c9f936c02ee883ca8ec89f1/raw/c03fd44ee2b63d7a2a195ff44e9bb071e87b4a40/telegram-single-path-24px.svg) and [GitHub Discussions](https://github.com/subzeroid/instagrapi/discussions)
-
-
-## Features
-
-1. Performs [Web API](https://subzeroid.github.io/instagrapi/usage-guide/fundamentals.html) or [Mobile API](https://subzeroid.github.io/instagrapi/usage-guide/fundamentals.html) requests depending on the situation (to avoid Instagram limits)
-2. [Login](https://subzeroid.github.io/instagrapi/usage-guide/interactions.html) by username and password, including 2FA and by sessionid (and uses Authorization header instead Cookies)
-3. [Challenge Resolver](https://subzeroid.github.io/instagrapi/usage-guide/challenge_resolver.html) have Email and SMS handlers
-4. Support [upload](https://subzeroid.github.io/instagrapi/usage-guide/media.html) a Photo, Video, IGTV, Reels, Albums and Stories
-5. Support work with [User](https://subzeroid.github.io/instagrapi/usage-guide/user.html), [Media](https://subzeroid.github.io/instagrapi/usage-guide/media.html), [Comment](https://subzeroid.github.io/instagrapi/usage-guide/comment.html), [Insights](https://subzeroid.github.io/instagrapi/usage-guide/insight.html), [Collections](https://subzeroid.github.io/instagrapi/usage-guide/collection.html), [Location](https://subzeroid.github.io/instagrapi/usage-guide/location.html) (Place), [Hashtag](https://subzeroid.github.io/instagrapi/usage-guide/hashtag.html) and [Direct Message](https://subzeroid.github.io/instagrapi/usage-guide/direct.html) objects
-6. [Like](https://subzeroid.github.io/instagrapi/usage-guide/media.html), [Follow](https://subzeroid.github.io/instagrapi/usage-guide/user.html), [Edit account](https://subzeroid.github.io/instagrapi/usage-guide/account.html) (Bio) and much more else
-7. [Insights](https://subzeroid.github.io/instagrapi/usage-guide/insight.html) by account, posts and stories
-8. [Build stories](https://subzeroid.github.io/instagrapi/usage-guide/story.html) with custom background, font animation, link sticker and mention users
-9. In the next release, account registration and captcha passing will appear
-
-## Telegram Bot for Download Posts, Stories and Highlights
-
-* https://t.me/InstaSurfBot
-* https://t.me/InstaBlastBot
-* https://t.me/InstaSavePremiumBot
-* https://t.me/InstaCopierBot
-* https://t.me/InstaMemoBot
-
-### Installation
-
-```
-pip install instagrapi
-```
-
-### Basic Usage
-
-``` python
-from instagrapi import Client
-
-cl = Client()
-cl.login(ACCOUNT_USERNAME, ACCOUNT_PASSWORD)
-
-user_id = cl.user_id_from_username(ACCOUNT_USERNAME)
-medias = cl.user_medias(user_id, 20)
-```
-
-### Session with persistence
-
-``` python
-from instagrapi import Client
-
-cl = Client()
-cl.login(USERNAME, PASSWORD)
-cl.dump_settings("session.json")
-
-# reload later without entering credentials again
-cl = Client()
-cl.load_settings("session.json")
-cl.login(USERNAME, PASSWORD)
-```
-
-### Login using a sessionid
-
-``` python
-from instagrapi import Client
-
-cl = Client()
-cl.login_by_sessionid("<your_sessionid>")
-```
-
-### List and download another user's posts
-
-``` python
-from instagrapi import Client
-
-cl = Client()
-cl.login(USERNAME, PASSWORD)
-
-target_id = cl.user_id_from_username("target_user")
-posts = cl.user_medias(target_id, amount=10)
-for media in posts:
-    # download photos to the current folder
-    cl.photo_download(media.pk)
-```
-See [examples/session_login.py](examples/session_login.py) for a standalone script demonstrating these login methods.
-
-
-<details>
-    <summary>Additional example</summary>
+upstream 코드 수정은 `instagrapi/types.py`의 두 줄뿐입니다(import 1줄, `TypesBaseModel`의 부모 클래스).
+upstream이 추가하거나 바꾼 필드도 자동으로 완화됩니다.
+처음 계획했던 libcst codemod 방식과 이 방식을 고른 이유는 [design/0001-schema-relaxation-approach.md](design/0001-schema-relaxation-approach.md)에 정리했습니다.
 
 ```python
-from instagrapi import Client
-from instagrapi.types import StoryMention, StoryMedia, StoryLink, StoryHashtag
+from instagrapi.types import User
 
-cl = Client()
-cl.login(USERNAME, PASSWORD, verification_code="<2FA CODE HERE>")
-
-media_pk = cl.media_pk_from_url('https://www.instagram.com/p/CGgDsi7JQdS/')
-media_path = cl.video_download(media_pk)
-subzeroid = cl.user_info_by_username('subzeroid')
-hashtag = cl.hashtag_info('dhbastards')
-
-cl.video_upload_to_story(
-    media_path,
-    "Credits @subzeroid",
-    mentions=[StoryMention(user=subzeroid, x=0.49892962, y=0.703125, width=0.8333333333333334, height=0.125)],
-    links=[StoryLink(webUri='https://github.com/subzeroid/instagrapi')],
-    hashtags=[StoryHashtag(hashtag=hashtag, x=0.23, y=0.32, width=0.5, height=0.22)],
-    medias=[StoryMedia(media_pk=media_pk, x=0.5, y=0.5, width=0.6, height=0.8)]
-)
+User(pk="1")  # upstream: ValidationError / 이 fork: username=None, ...
 ```
-</details>
 
-## Documentation
+## upstream 동기화
 
-* [Index](https://subzeroid.github.io/instagrapi/)
-* [Getting Started](https://subzeroid.github.io/instagrapi/getting-started.html)
-* [Usage Guide](https://subzeroid.github.io/instagrapi/usage-guide/fundamentals.html)
-* [Interactions](https://subzeroid.github.io/instagrapi/usage-guide/interactions.html)
-  * [`Media`](https://subzeroid.github.io/instagrapi/usage-guide/media.html) - Publication (also called post): Photo, Video, Album, IGTV and Reels
-  * [`Resource`](https://subzeroid.github.io/instagrapi/usage-guide/media.html) - Part of Media (for albums)
-  * [`MediaOembed`](https://subzeroid.github.io/instagrapi/usage-guide/media.html) - Short version of Media
-  * [`Account`](https://subzeroid.github.io/instagrapi/usage-guide/account.html) - Full private info for your account (e.g. email, phone_number)
-  * [`TOTP`](https://subzeroid.github.io/instagrapi/usage-guide/totp.html) - 2FA TOTP helpers (generate seed, enable/disable TOTP, generate code as Google Authenticator)
-  * [`User`](https://subzeroid.github.io/instagrapi/usage-guide/user.html) - Full public user data
-  * [`UserShort`](https://subzeroid.github.io/instagrapi/usage-guide/user.html) - Short public user data (used in Usertag, Comment, Media, Direct Message)
-  * [`Usertag`](https://subzeroid.github.io/instagrapi/usage-guide/user.html) - Tag user in Media (coordinates + UserShort)
-  * [`Location`](https://subzeroid.github.io/instagrapi/usage-guide/location.html) - GEO location (GEO coordinates, name, address)
-  * [`Hashtag`](https://subzeroid.github.io/instagrapi/usage-guide/hashtag.html) - Hashtag object (id, name, picture)
-  * [`Collection`](https://subzeroid.github.io/instagrapi/usage-guide/collection.html) - Collection of medias (name, picture and list of medias)
-  * [`Comment`](https://subzeroid.github.io/instagrapi/usage-guide/comment.html) - Comments to Media
-  * [`Highlight`](https://subzeroid.github.io/instagrapi/usage-guide/highlight.html) - Highlights
-  * [`Notes`](https://subzeroid.github.io/instagrapi/usage-guide/notes.html) - Notes
-  * [`Story`](https://subzeroid.github.io/instagrapi/usage-guide/story.html) - Story
-  * [`StoryLink`](https://subzeroid.github.io/instagrapi/usage-guide/story.html) - Link Sticker
-  * [`StoryLocation`](https://subzeroid.github.io/instagrapi/usage-guide/story.html) - Tag Location in Story (as sticker)
-  * [`StoryMention`](https://subzeroid.github.io/instagrapi/usage-guide/story.html) - Mention users in Story (user, coordinates and dimensions)
-  * [`StoryHashtag`](https://subzeroid.github.io/instagrapi/usage-guide/story.html) - Hashtag for story (as sticker)
-  * [`StorySticker`](https://subzeroid.github.io/instagrapi/usage-guide/story.html) - Tag sticker to story (for example from giphy)
-  * [`StoryBuild`](https://subzeroid.github.io/instagrapi/usage-guide/story.html) - [StoryBuilder](/instagrapi/story.py) return path to photo/video and mention co-ordinates
-  * [`DirectThread`](https://subzeroid.github.io/instagrapi/usage-guide/direct.html) - Thread (topic) with messages in Direct Message
-  * [`DirectMessage`](https://subzeroid.github.io/instagrapi/usage-guide/direct.html) - Message in Direct Message
-  * [`Insight`](https://subzeroid.github.io/instagrapi/usage-guide/insight.html) - Insights for a post
-  * [`Track`](https://subzeroid.github.io/instagrapi/usage-guide/track.html) - Music track (for Reels/Clips)
-* [Best Practices](https://subzeroid.github.io/instagrapi/usage-guide/best-practices.html)
-* [Development Guide](https://subzeroid.github.io/instagrapi/development-guide.html)
-* [Handle Exceptions](https://subzeroid.github.io/instagrapi/usage-guide/handle_exception.html)
-* [Challenge Resolver](https://subzeroid.github.io/instagrapi/usage-guide/challenge_resolver.html)
-* [Exceptions](https://subzeroid.github.io/instagrapi/exceptions.html)
+`.github/workflows/sync-upstream.yml`이 6시간마다(수동 실행도 가능) upstream `master`를 확인합니다.
 
-## Contributing
+1. `scripts/sync_upstream.sh`가 upstream을 merge합니다.
+   - `instagrapi/types.py`가 충돌하면 upstream 버전을 받은 뒤, `scripts/apply_relaxed_patch.py`(libcst)로 두 줄을 다시 적용합니다.
+   - `README.md`가 충돌하면 fork 버전을 유지합니다.
+   - upstream CI는 이 fork에서 쓰지 않습니다. `.github/workflows/`에서 fork 자체 workflow(`relaxed-tests.yml`, `sync-upstream.yml`)를 뺀 나머지는 merge할 때 모두 삭제합니다. upstream이 새로 추가한 workflow(예: PyPI 배포용 `publish.yml`)도 삭제 대상입니다.
+2. `tests_relaxed.py`가 통과하면 `master`에 push합니다.
+3. 다른 파일이 충돌하거나, patch를 적용할 수 없거나, 테스트가 실패하면 `upstream-sync/<sha>` 브랜치로 PR을 엽니다.
 
-[![List of contributors](https://opencollective.com/instagrapi/contributors.svg?width=890&button=0)](https://github.com/subzeroid/instagrapi/graphs/contributors)
+`instagrapi/types.py`는 손으로 고치지 마세요. 동기화할 때 upstream 버전으로 덮어써집니다.
 
-To release, you need to call the following commands:
+설정:
+- **`SYNC_TOKEN` secret:** Settings → Secrets and variables → Actions → **Secrets** 탭 → "New repository secret"에서 이름을 `SYNC_TOKEN`으로 등록합니다(Variables 탭이 아닙니다).
+  값은 이 저장소에만 접근하는 fine-grained PAT이고, Contents, Pull requests, Workflows 읽기/쓰기 권한이 필요합니다.
+  merge하는 upstream 커밋에 `.github/workflows` 변경이 들어 있어서, 기본 `GITHUB_TOKEN`으로는 push가 거부되기 때문입니다.
+  PAT은 만료일이 있으니 만료 전에 갱신해야 합니다.
+- **`SYNC_TOKEN` 없이 쓸 때:** Settings → Actions → General에서 "Allow GitHub Actions to create and approve pull requests"를 켜야 PR 단계가 동작합니다.
+- **fork의 schedule:** fork에서는 schedule workflow가 기본으로 꺼져 있을 수 있습니다. Actions 탭에서 "Sync upstream"이 켜져 있는지 확인하세요.
 
-    python -m build
-    twine upload dist/*
+로컬에서 실행하려면:
+
+```bash
+git fetch https://github.com/subzeroid/instagrapi.git master
+scripts/sync_upstream.sh FETCH_HEAD   # libcst 필요
+```
+
+## 테스트
+
+Instagram 계정 없이 실행할 수 있습니다.
+
+```bash
+pytest tests_relaxed.py
+python scripts/apply_relaxed_patch.py --check   # types.py patch 적용 여부
+```
+
+`tests_relaxed.py`는 `instagrapi` 패키지의 모든 pydantic 모델을 찾아서 검사합니다.
+`TypesBaseModel`을 상속하지 않아 완화되지 않은 모델이 있으면 실패합니다.
+
+## 한계
+
+- `instagrapi/extractors.py`의 직접 key 접근(`data["id"]` 등)은 아직 그대로입니다. 응답에 key가 없으면 여기서 `KeyError`가 날 수 있습니다.
+- upstream이 의도적으로 거부하던 잘못된 데이터도 이제 받아들입니다(`None`으로 채워짐). 잘못된 값은 `instagrapi.relaxed` logger에 WARNING으로 남습니다.
+
+## 라이선스
+
+upstream과 같이 [MIT License](LICENSE)를 따릅니다.
