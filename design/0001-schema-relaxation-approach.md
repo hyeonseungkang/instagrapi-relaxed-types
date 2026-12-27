@@ -42,8 +42,23 @@ upstream `master`에 merge가 생길 때마다 다음을 수행합니다.
 
 - **필드 누락:** 필수 필드의 타입을 `Optional[...]`로 감싸고 기본값을 `None`으로 둡니다. 필드가 없으면 `None`이 됩니다.
   `Field(alias=...)`처럼 기본값 없는 `Field()`는 annotation의 `Annotated` metadata로 옮겨서 alias 같은 설정을 유지합니다.
-- **값 형식 오류:** 모든 필드에 `WrapValidator`를 붙입니다. 검증에 실패한 값은 `None`으로 바꾸고, `instagrapi.relaxed` logger에 WARNING으로 기록합니다.
+- **값 형식 오류:** 모든 필드에 `WrapValidator`를 붙입니다. 검증에 실패한 값은 그 필드의 대체값으로 바꾸고, `instagrapi.relaxed` logger에 WARNING으로 기록합니다.
+  - 대체값은 upstream의 `default`나 `default_factory()`이고, 없으면 `None`입니다. 그래서 `bio_links: List[...] = []`는 잘못된 값이 와도 list로 남습니다.
+  - 로그에는 응답 원본 값을 넣지 않습니다(`include_input=False`). 개인정보가 로그로 나가지 않게 하기 위해서입니다.
+- **upstream `@field_validator`:** pydantic은 decorator validator를 annotation metadata 바깥에서 실행하므로 `WrapValidator`가 그 오류를 잡지 못합니다.
+  그래서 classmethod field validator를 `ValidationInfo`를 항상 받는 함수로 감쌉니다. 오류가 나면 해당 필드의 대체값을 돌려줍니다.
+- **`Annotated[X, Field(...)]`:** metadata를 꺼내 top level로 올립니다. `Optional[...]` 안쪽에 남은 `Field()`는 pydantic이 무시해서 alias 같은 설정이 사라지기 때문입니다.
+- **`Union[Model, dict]`:** 완화된 model은 어떤 dict든 받아들이게 됩니다. 그래서 전에 `dict` 쪽으로 가던 값의 모르는 key가 사라집니다.
+  이런 union에 쓰이는 model은 `extra="allow"`로 모르는 key를 유지합니다(예: upstream의 `clips_metadata`).
 - **추적:** upstream에서 필수였던 필드가 빠지면 DEBUG 로그로 남깁니다.
+
+식별 필드(`STRICT_FIELDS`: `pk`, `id`, `username`)는 완화하지 않습니다. 중첩 model 안에서 이 필드가 실패해도 부모 필드를 대체값으로 바꾸지 않고 오류를 그대로 냅니다.
+upstream 코드가 이 필드들의 검증 오류에 기대고 있기 때문입니다.
+- GraphQL 응답에 `pk`가 없으면 private API로 넘어갑니다.
+- 쓸 수 없는 `pk`를 cache에 넣지 않습니다.
+- `{media_pk}_{user_pk}` 같은 식별자를 만들기 전에 멈춥니다.
+
+이 필드가 없거나 잘못된 응답은 완화해도 쓸 수 없고, 오히려 엉뚱한 요청이나 cache 오염으로 이어집니다.
 
 pydantic이 필드를 수집한 뒤(`__pydantic_init_subclass__`)에 `FieldInfo`를 고치고 `model_rebuild`하는 방식은 처음에 시도했다가 버렸습니다.
 upstream 최신 코드는 `List["Usertag"]` 같은 forward reference를 씁니다.
@@ -91,9 +106,10 @@ upstream 동작 중 그대로 두는 것:
   `__init_subclass__`가 필드 수집보다 먼저 실행된다는 점에 기댑니다.
   merge한 upstream 코드에서 Python 3.13/3.14와 pydantic 2.12.5/2.14.4 조합으로 `tests_relaxed.py`가 통과하는 것을 확인했습니다.
 - **upstream의 검증 의도를 무시합니다.**
-  upstream regression test 중 4개가 잘못된 데이터가 거부되는지 확인합니다.
-  carousel resource identifier 없음, 잘못된 crosspost, owner 없는 highlight, pk 없는 story location이 그 경우입니다.
+  upstream regression test 중 3개가 잘못된 데이터가 거부되는지 확인합니다.
+  잘못된 crosspost, owner 없는 highlight, pk 없는 story location이 그 경우입니다.
   완화하면 이 테스트들은 실패합니다. fork의 목적상 의도한 결과입니다.
+  carousel resource identifier(`id`) 검사는 식별 필드를 엄격하게 유지하므로 통과합니다.
 
 ## 남은 작업
 1. **extractor의 직접 key 접근.**
@@ -103,4 +119,4 @@ upstream 동작 중 그대로 두는 것:
    (`data["x"]` 읽기 → `data.get("x")`, 대입은 그대로)
 2. **upstream regression test를 동기화 검증에 포함할지 결정.**
    지금 동기화는 `tests_relaxed.py`로만 검증합니다.
-   upstream의 offline test(`tests/regression`)를 함께 돌리려면, 위 4개처럼 엄격함을 확인하는 테스트를 제외할 목록이 필요합니다.
+   upstream의 offline test(`tests/regression`)를 함께 돌리려면, 위 3개처럼 엄격함을 확인하는 테스트를 제외할 목록이 필요합니다.

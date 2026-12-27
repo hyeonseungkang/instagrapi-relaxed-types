@@ -20,7 +20,12 @@ upstream이 Instagram API 변경을 빠르게 따라가면 해결되는 문제�
 모델 클래스가 만들어질 때 다음과 같이 바뀝니다.
 
 - **필드 누락:** 필수 필드는 모두 `Optional`(기본값 `None`)이 됩니다. 응답에 필드가 없으면 오류 대신 `None`이 들어갑니다.
-- **값 형식 오류:** 형식이 맞지 않는 값(예: `HttpUrl` 필드에 `""`)은 `None`으로 바뀌고, `instagrapi.relaxed` logger에 WARNING으로 기록됩니다.
+- **값 형식 오류:** 형식이 맞지 않는 값(예: `HttpUrl` 필드에 `""`)은 그 필드의 대체값으로 바뀌고, `instagrapi.relaxed` logger에 WARNING으로 기록됩니다.
+  - 대체값은 upstream 기본값이 있으면 그 값(`bio_links`는 `[]`), 없으면 `None`입니다.
+  - upstream `@field_validator`가 거부한 값도 같은 규칙을 따릅니다.
+  - 로그에는 필드 이름과 오류 종류만 남고, 응답 원본 값은 남지 않습니다.
+- **식별 필드는 그대로:** `pk`, `id`, `username`은 upstream처럼 엄격하게 검증합니다. 중첩 model 안에 있어도 같습니다.
+  upstream 코드가 이 필드들의 검증 오류를 보고 다른 endpoint로 넘어가거나, 쓸 수 없는 식별자로 cache나 요청을 만들지 않기 때문입니다.
 - **값이 정상일 때:** 지금처럼 검증하고 변환하며, upstream이 정한 기본값도 그대로입니다.
 
 upstream 코드 수정은 `instagrapi/types.py`의 두 줄뿐입니다(import 1줄, `TypesBaseModel`의 부모 클래스).
@@ -30,7 +35,8 @@ upstream이 추가하거나 바꾼 필드도 자동으로 완화됩니다.
 ```python
 from instagrapi.types import User
 
-User(pk="1")  # upstream: ValidationError / 이 fork: username=None, ...
+User(pk="1", username="u")  # upstream: ValidationError (full_name 등 누락) / 이 fork: full_name=None, ...
+User(pk="1")                # 둘 다 ValidationError: username은 식별 필드
 ```
 
 ## upstream 동기화
