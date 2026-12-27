@@ -2,6 +2,7 @@
 #
 # 1. scripts/sync_upstream.sh merges upstream master and re-applies the
 #    TypesBaseModel patch with libcst (scripts/apply_relaxed_patch.py).
+#    Upstream CI is disabled: every upstream workflow file is deleted in the merge.
 # 2. tests_relaxed.py runs on the merged result.
 # 3. Tests pass -> push master.
 #    Conflict in other files, patch failure or test failure -> push a sync branch and open a PR.
@@ -123,12 +124,12 @@ jobs:
           push() { git -c http.https://github.com/.extraheader="AUTHORIZATION: basic $auth" push origin "$@"; }
           case "$CODE" in
             3)
-              # Push upstream itself; the PR shows the conflicts to resolve.
-              push "$UPSTREAM_SHA:refs/heads/$branch"
+              # Upstream minus its workflows; the PR shows the conflicts to resolve.
+              push "refs/heads/upstream-sync-review:refs/heads/$branch"
               reason="Merging upstream conflicts in files the sync script does not manage:"$'\n\n'"$(sed 's/^/- `/; s/$/`/' conflicts.txt)"
               ;;
             4)
-              push "$UPSTREAM_SHA:refs/heads/$branch"
+              push "refs/heads/upstream-sync-review:refs/heads/$branch"
               reason="\`scripts/apply_relaxed_patch.py\` could not patch upstream's \`instagrapi/types.py\` (\`TypesBaseModel\` changed shape). See the workflow log."
               ;;
             *)

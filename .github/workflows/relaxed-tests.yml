@@ -19,5 +19,12 @@ jobs:
         run: python -m pip install . pytest libcst
       - name: Check types.py patch is applied
         run: python scripts/apply_relaxed_patch.py --check
+      - name: Check upstream CI is not present
+        run: |
+          extra=$(git ls-files .github/workflows | grep -vxE '\.github/workflows/(relaxed-tests|sync-upstream)\.yml' || true)
+          if [ -n "$extra" ]; then
+            echo "::error::Upstream workflows must be removed in this fork: $extra"
+            exit 1
+          fi
       - name: Run relaxed-types tests
         run: pytest -v tests_relaxed.py
