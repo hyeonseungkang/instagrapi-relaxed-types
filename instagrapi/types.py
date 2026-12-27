@@ -10,8 +10,10 @@ from pydantic import (
     field_validator,
 )
 
+from instagrapi.relaxed import RelaxedBaseModel
 
-class TypesBaseModel(BaseModel):
+
+class TypesBaseModel(RelaxedBaseModel):
     model_config = ConfigDict(
         coerce_numbers_to_str=True
     )  # (jarrodnorwell) fixed city_id issue
