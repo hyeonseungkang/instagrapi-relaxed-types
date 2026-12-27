@@ -22,7 +22,7 @@
 ## 방식
 release commit은 upstream release tag를 부모로 하는 commit 하나입니다. `master`에는 올리지 않습니다.
 
-1. upstream tag 위에 fork 파일(`instagrapi/relaxed.py`, 테스트, `scripts/`, `design/`, `README.md`, fork workflow)을 `master`에서 가져옵니다.
+1. upstream tag 위에 fork 파일(`instagrapi/relaxed.py`, 테스트, `scripts/`, `design/`, `README.md`, `README.ko.md`, fork workflow)을 `master`에서 가져옵니다.
 2. `scripts/apply_relaxed_patch.py`로 `types.py`에 patch를 적용하고, upstream workflow를 지웁니다.
 3. `scripts/relax_pyproject.py`가 `pyproject.toml`의 이름, 버전, 설명, URL을 바꿉니다.
    upstream author는 그대로 두고, 버전이 upstream과 다르면 실패합니다.
