@@ -7,12 +7,15 @@ Version scheme:
 * git tag / GitHub Release: ``<PyPI version>-relaxed``.
 
 Without ``--tag``, picks the oldest upstream release at or above ``--floor``
-that has no ``<version>-relaxed`` tag in the fork yet.
+that has no ``<version>-relaxed`` tag in the fork yet. A release whose build
+failed gets a ``<version>-relaxed-failed`` marker tag and is skipped from then
+on, so one unreleasable upstream tag does not block the later ones. Passing
+``--tag`` retries it regardless of the marker.
 
 Usage:
     python scripts/plan_release.py --floor 3.2.26 [--tag 3.2.26 --post 1]
 
-Writes upstream_tag, version, release_tag, prerelease and skip to
+Writes upstream_tag, version, release_tag, failed_marker, prerelease and skip to
 $GITHUB_OUTPUT when set, otherwise prints them.
 """
 
@@ -26,6 +29,7 @@ from packaging.version import InvalidVersion, Version
 
 UPSTREAM_URL = "https://github.com/subzeroid/instagrapi.git"
 RELEASE_SUFFIX = "-relaxed"
+FAILED_SUFFIX = "-failed"
 # Same tag shapes upstream's publish workflow releases.
 UPSTREAM_TAG_RE = re.compile(r"^\d+\.\d+\.\d+((a|b|rc)\d+)?$")
 
@@ -51,6 +55,10 @@ def release_tag(version):
     return f"{version}{RELEASE_SUFFIX}"
 
 
+def failed_marker(version):
+    return f"{release_tag(version)}{FAILED_SUFFIX}"
+
+
 def plan(upstream_tags, fork_tags, floor, tag=None, post=0):
     """Return the release to make, or None when there is nothing to do."""
     if tag is not None:
@@ -71,13 +79,17 @@ def plan(upstream_tags, fork_tags, floor, tag=None, post=0):
         candidates.sort(key=Version)
     for t in candidates:
         version = release_version(t, post)
-        if release_tag(version) not in fork_tags:
-            return {
-                "upstream_tag": t,
-                "version": version,
-                "release_tag": release_tag(version),
-                "prerelease": str(Version(t).is_prerelease).lower(),
-            }
+        if release_tag(version) in fork_tags:
+            continue
+        if tag is None and failed_marker(version) in fork_tags:
+            continue  # failed before; retry only when asked for explicitly
+        return {
+            "upstream_tag": t,
+            "version": version,
+            "release_tag": release_tag(version),
+            "failed_marker": failed_marker(version),
+            "prerelease": str(Version(t).is_prerelease).lower(),
+        }
     return None
 
 

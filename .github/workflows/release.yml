@@ -8,6 +8,10 @@
 # TypesBaseModel patch and a renamed pyproject.toml (scripts/build_release.sh).
 # Order: build and test -> PyPI -> push tag -> GitHub Release. A failed run can
 # be re-run: PyPI upload skips files that already exist.
+# A build/test failure tags the fork's master as <version>-relaxed-failed;
+# scheduled runs then skip that release so later ones are not blocked. Retry
+# it with Run workflow and upstream_tag set (the marker is removed on success).
+# Releases run only from master; the pypi environment is limited to master too.
 #
 # Setup:
 # - PyPI pending publisher (https://pypi.org/manage/account/publishing/):
@@ -44,12 +48,16 @@ env:
 
 jobs:
   plan:
+    # Fork files come from the ref the workflow runs on; never publish an
+    # unreviewed branch.
+    if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     outputs:
       skip: ${{ steps.plan.outputs.skip }}
       upstream_tag: ${{ steps.plan.outputs.upstream_tag }}
       version: ${{ steps.plan.outputs.version }}
       release_tag: ${{ steps.plan.outputs.release_tag }}
+      failed_marker: ${{ steps.plan.outputs.failed_marker }}
       prerelease: ${{ steps.plan.outputs.prerelease }}
     steps:
       - uses: actions/checkout@v6
@@ -111,6 +119,28 @@ jobs:
         with:
           name: release-bundle
           path: ${{ runner.temp }}/release.bundle
+
+  mark-failed:
+    # Only a failure to build or test the release is deterministic enough to
+    # skip it; PyPI or GitHub errors are retried on the next run.
+    needs: [plan, build]
+    if: failure() && needs.build.result == 'failure'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      MARKER: ${{ needs.plan.outputs.failed_marker }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Tag master as a failed release
+        run: |
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$MARKER" >/dev/null 2>&1; then
+            echo "$MARKER already exists"
+          else
+            gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$MARKER" -f sha="$GITHUB_SHA" >/dev/null
+          fi
+          echo "::error::Release build failed; scheduled runs skip it from now on ($MARKER). Retry with Run workflow and upstream_tag. Log: $RUN_URL"
 
   publish-pypi:
     needs: [plan, build]
@@ -177,3 +207,12 @@ jobs:
           flags=()
           if [ "$PRERELEASE" = "true" ]; then flags+=(--prerelease); fi
           gh release create "$RELEASE_TAG" dist/* --verify-tag --title "$RELEASE_TAG" --notes-file "$RUNNER_TEMP/notes.md" "${flags[@]}"
+      - name: Remove the failed-release marker
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MARKER: ${{ needs.plan.outputs.failed_marker }}
+        run: |
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$MARKER" >/dev/null 2>&1; then
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/tags/$MARKER"
+            echo "Removed $MARKER"
+          fi

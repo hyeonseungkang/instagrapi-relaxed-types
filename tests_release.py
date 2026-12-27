@@ -27,8 +27,22 @@ def test_picks_oldest_unreleased_at_or_above_floor():
         "upstream_tag": "3.2.27rc1",
         "version": "3.2.27rc1",
         "release_tag": "3.2.27rc1-relaxed",
+        "failed_marker": "3.2.27rc1-relaxed-failed",
         "prerelease": "true",
     }
+
+
+def test_failed_release_is_skipped_so_later_ones_are_not_blocked():
+    fork = {"3.2.26-relaxed", "3.2.27rc1-relaxed-failed"}
+    assert plan_release.plan(UPSTREAM, fork, floor="3.2.26")["upstream_tag"] == "3.2.27"
+    fork |= {"3.2.27-relaxed-failed", "3.3.0-relaxed-failed"}
+    assert plan_release.plan(UPSTREAM, fork, floor="3.2.26") is None
+
+
+def test_explicit_tag_retries_a_failed_release():
+    fork = {"3.2.26-relaxed-failed"}
+    result = plan_release.plan(UPSTREAM, fork, floor="3.2.26", tag="3.2.26")
+    assert result["release_tag"] == "3.2.26-relaxed"
 
 
 def test_versions_compare_numerically_not_as_strings():
