@@ -1,9 +1,9 @@
 API_DOMAIN = "i.instagram.com"
 
-# Instagram 134.0.0.26.121
-# Android (26/8.0.0;
-# 480dpi; 1080x1920; Xiaomi;
-# MI 5s; capricorn; qcom; en_US; 205280538)
+# Instagram 449.0.0.52.84
+# Android (34/14;
+# 480dpi; 1344x2992; Google/google;
+# Pixel 8 Pro; husky; husky; en_US; 1079242191)
 USER_AGENT_BASE = (
     "Instagram {app_version} "
     "Android ({android_version}/{android_release}; "
@@ -13,16 +13,37 @@ USER_AGENT_BASE = (
 
 # Default device profile (hardware/system) and app version settings.
 DEVICE_SETTINGS = {
-    "android_version": 26,
-    "android_release": "8.0.0",
+    "android_version": 34,
+    "android_release": "14",
     "dpi": "480dpi",
-    "resolution": "1080x1920",
-    "manufacturer": "OnePlus",
-    "device": "devitron",
-    "model": "6T Dev",
-    "cpu": "qcom",
+    "resolution": "1344x2992",
+    "manufacturer": "Google/google",
+    "device": "husky",
+    "model": "Pixel 8 Pro",
+    "cpu": "husky",
 }
+DEFAULT_APP_VERSION = "449.0.0.52.84"
 APP_SETTINGS = {
+    DEFAULT_APP_VERSION: {
+        "app_version": DEFAULT_APP_VERSION,
+        "version_code": "1079242191",
+        "bloks_versioning_id": "799db3e387d7a21a19c72918b8698b6cd28a1516ade363792c100ed45a0f9f0b",
+    },
+    "448.0.0.0.20": {
+        "app_version": "448.0.0.0.20",
+        "version_code": "1065560286",
+        "bloks_versioning_id": "0bc46a03e177bfc9bc8d611918815acf248fa9c77754d807d6a5951dc9ce9432",
+    },
+    "446.0.0.49.77": {
+        "app_version": "446.0.0.49.77",
+        "version_code": "385211303",
+        "bloks_versioning_id": "935a519904e9017324cdedb64a283a3c2c1a3d5b0bbc698b451f5aef72cc11df",
+    },
+    "428.0.0.47.67": {
+        "app_version": "428.0.0.47.67",
+        "version_code": "961145276",
+        "bloks_versioning_id": "7189b949425f9bf80ea8bd880cf5a3080b292d9b1c4b38a18d112f7c4b71e7a8",
+    },
     "364.0.0.35.86": {
         "app_version": "364.0.0.35.86",
         "version_code": "374010953",
@@ -38,9 +59,7 @@ APP_SETTINGS = {
 # Instagram 76.0.0.15.395 (iPhone9,2; iOS 10_0_2; en_US; en-US; scale=2.61; 1080x1920) AppleWebKit/420+
 # Instagram 208.0.0.32.135 (iPhone; iOS 14_7_1; en_US; en-US; scale=2.61; 1080x1920) AppleWebKit/605.1.15
 
-SOFTWARE = (
-    "{model}-user+{android_release}+OPR1.170623.032+V10.2.3.0.OAGMIXM+release-keys"
-)
+SOFTWARE = "{model}-user+{android_release}+OPR1.170623.032+V10.2.3.0.OAGMIXM+release-keys"
 
 # QUERY_HASH_PROFILE = 'c9100bf9110dd6361671f113dd02e7d6'
 # QUERY_HASH_MEDIAS = '42323d64886122307be10013ad2dcc44'

@@ -5,10 +5,19 @@ This section provides detailed descriptions of all the ways `instagrapi` can be 
 
 ## Public vs Private Requests
 
-* `Public` (anonymous request via web api) methods have a suffix `_gql` (Instagram `GraphQL`) or `_a1` (example `https://www.instagram.com/example/?__a=1`)
+* `Public` web methods have a suffix `_gql` (Instagram `GraphQL`). Some `_gql` helpers use newer `doc_id` queries when Instagram disables legacy `query_hash` endpoints. Legacy `?__a=1` helpers were removed because that public web response is no longer reliable.
 * `Private` (authorized request via mobile api) methods have `_v1` suffix
 
-The first request to fetch media/user is `public` (anonymous), if instagram raise exception, then use `private` (authorized).
+Public web flows are opportunistic, not guaranteed. Instagram can change or block them independently of the library.
+
+Many high-level helpers try a public/web path first and then use a private/authenticated fallback when that makes sense for the current session.
+
+Not every high-level helper has a public and private twin. Some newer flows are private-only, while some lookup helpers
+use an internal fallback chain and choose the best currently working path for the session.
+
+## Private bandwidth metadata
+
+Private requests default to `X-IG-Bandwidth-Speed-KBPS: -1.000`, `X-IG-Bandwidth-TotalBytes-B: 0` and `X-IG-Bandwidth-TotalTime-MS: 0` because the library does not measure download bandwidth. Speed represents an estimate; byte and time counters represent cumulative accepted download samples, so speed need not equal their ratio. Existing explicit `headers` on `private_request()` and `private_headers({...})` for uploads can override these defaults without changing later default requests. These values do not guarantee rate-limit avoidance or account recovery.
 
 ## Detailed Sections
 
@@ -27,8 +36,13 @@ The first request to fetch media/user is `public` (anonymous), if instagram rais
   * [`Collection`](collection.md) - Collection of medias (name, picture and list of medias)
   * [`Comment`](comment.md) - Comments to Media
   * [`Highlight`](highlight.md) - Highlights
+  * [`Notes`](notes.md) - Direct Notes
+  * [`Realtime MQTT`](realtime.md) - Direct sync, lightweight Direct MQTT actions, and FBNS push callbacks
+  * [`Pydroid and ffmpeg`](pydroid.md) - Android/Pydroid video upload setup
+  * [`Termux`](termux.md) - Termux install notes and optional video helpers
   * [`Story`](story.md) - Story
-  * [`StoryLink`](story.md) - Link (Swipe up)
+  * [`StoryArchiveDay`](story.md) - Story archive day shell
+  * [`StoryLink`](story.md) - Story link sticker
   * [`StoryLocation`](story.md) - Tag Location in Story (as sticker)
   * [`StoryMention`](story.md) - Mention users in Story (user, coordinates and dimensions)
   * [`StoryHashtag`](story.md) - Hashtag for story (as sticker)
