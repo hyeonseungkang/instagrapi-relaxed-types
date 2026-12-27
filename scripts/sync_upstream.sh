@@ -22,7 +22,7 @@ upstream_sha=$(git rev-parse --verify "${1:?usage: sync_upstream.sh <upstream-co
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 take_upstream=("instagrapi/types.py")
 keep_fork=("README.md")
-fork_workflows=(".github/workflows/relaxed-tests.yml" ".github/workflows/sync-upstream.yml")
+fork_workflows=(".github/workflows/relaxed-tests.yml" ".github/workflows/sync-upstream.yml" ".github/workflows/release.yml")
 
 if git merge-base --is-ancestor "$upstream_sha" HEAD; then
   echo "Already up to date with upstream $upstream_sha"
