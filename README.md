@@ -106,6 +106,12 @@ scripts/sync_upstream.sh FETCH_HEAD   # libcst 필요
 4. **tag push와 GitHub Release:** tag를 push하고 GitHub Release(wheel, sdist 첨부)를 만듭니다.
 
 fork만 고쳐 다시 내려면 Actions → Release → Run workflow에서 `upstream_tag`(예: `3.2.26`)와 `post`(예: `1`)를 넣습니다.
+release는 `master`에서만 실행됩니다. 다른 branch에서 실행하면 아무것도 하지 않습니다.
+
+build나 wheel 테스트가 실패하면, `master`에 `{version}-relaxed-failed` 표시 tag를 붙입니다.
+- 정기 실행은 이 tag가 붙은 release를 건너뛰고 다음 release로 넘어갑니다. 그래서 release할 수 없는 upstream tag 하나가 뒤의 release를 막지 않습니다.
+- 원인을 고친 뒤 Run workflow에서 `upstream_tag`를 지정해 다시 내면 됩니다. 성공하면 표시 tag는 지워집니다.
+- PyPI나 GitHub 오류처럼 일시적일 수 있는 실패에는 표시하지 않으므로, 다음 정기 실행에서 다시 시도합니다.
 
 설정:
 - **PyPI pending publisher:** https://pypi.org/manage/account/publishing/ 에서 다음 값으로 등록합니다.
@@ -114,6 +120,7 @@ fork만 고쳐 다시 내려면 Actions → Release → Run workflow에서 `upst
   - repository: `instagrapi-relaxed-types`
   - workflow: `release.yml`
   - environment: `pypi`
+- **`pypi` environment:** Settings → Environments → `pypi`의 Deployment branches를 `master`로 제한합니다.
 - **`SYNC_TOKEN`:** 동기화와 같은 secret을 씁니다. tag의 이력에 upstream workflow 변경이 들어 있어서, push할 때 Workflows 권한이 필요합니다.
 
 ## 테스트
