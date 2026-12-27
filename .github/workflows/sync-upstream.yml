@@ -36,14 +36,14 @@ env:
 jobs:
   sync:
     runs-on: ubuntu-latest
-    env:
-      GH_TOKEN: ${{ secrets.SYNC_TOKEN || secrets.GITHUB_TOKEN }}
     steps:
+      # The token is not stored in .git/config: later steps install and import
+      # upstream code. Only the push and PR steps get it.
       - uses: actions/checkout@v6
         with:
           ref: ${{ env.TARGET_BRANCH }}
           fetch-depth: 0
-          token: ${{ secrets.SYNC_TOKEN || secrets.GITHUB_TOKEN }}
+          persist-credentials: false
 
       - uses: actions/setup-python@v6
         with:
@@ -94,7 +94,11 @@ jobs:
 
       - name: Push to master
         if: steps.merge.outputs.code == '0' && steps.test.outcome == 'success'
-        run: git push origin "HEAD:$TARGET_BRANCH"
+        env:
+          TOKEN: ${{ secrets.SYNC_TOKEN || secrets.GITHUB_TOKEN }}
+        run: |
+          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
+          git -c http.https://github.com/.extraheader="AUTHORIZATION: basic $auth" push origin "HEAD:$TARGET_BRANCH"
 
       - name: Open PR for manual review
         id: pr
@@ -104,33 +108,40 @@ jobs:
           SHORT_SHA: ${{ steps.fetch.outputs.short_sha }}
           CODE: ${{ steps.merge.outputs.code }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          TOKEN: ${{ secrets.SYNC_TOKEN || secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.SYNC_TOKEN || secrets.GITHUB_TOKEN }}
         run: |
           branch="upstream-sync/$SHORT_SHA"
+          # Never overwrite a pending review branch: a maintainer may have
+          # pushed conflict resolutions to it.
+          if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
+            echo "::warning::Upstream sync for $SHORT_SHA is already pending review on $branch"
+            echo "pending=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
+          push() { git -c http.https://github.com/.extraheader="AUTHORIZATION: basic $auth" push origin "$@"; }
           case "$CODE" in
             3)
               # Push upstream itself; the PR shows the conflicts to resolve.
-              git push --force origin "$UPSTREAM_SHA:refs/heads/$branch"
+              push "$UPSTREAM_SHA:refs/heads/$branch"
               reason="Merging upstream conflicts in files the sync script does not manage:"$'\n\n'"$(sed 's/^/- `/; s/$/`/' conflicts.txt)"
               ;;
             4)
-              git push --force origin "$UPSTREAM_SHA:refs/heads/$branch"
+              push "$UPSTREAM_SHA:refs/heads/$branch"
               reason="\`scripts/apply_relaxed_patch.py\` could not patch upstream's \`instagrapi/types.py\` (\`TypesBaseModel\` changed shape). See the workflow log."
               ;;
             *)
-              git push --force origin "HEAD:refs/heads/$branch"
+              push "HEAD:refs/heads/$branch"
               reason="Merged and patched, but \`tests_relaxed.py\` failed. The relaxed schemas may no longer apply to every model."
               ;;
           esac
           title="Sync upstream instagrapi $SHORT_SHA"
           body="$reason"$'\n\n'"Upstream commit: subzeroid/instagrapi@$UPSTREAM_SHA"$'\n'"Workflow run: $RUN_URL"
-          if [ -n "$(gh pr list --head "$branch" --state open --json number --jq '.[]')" ]; then
-            echo "PR for $branch already open"
-          else
-            gh pr create --base "$TARGET_BRANCH" --head "$branch" --title "$title" --body "$body"
-          fi
+          gh pr create --base "$TARGET_BRANCH" --head "$branch" --title "$title" --body "$body"
 
       - name: Fail when manual review is needed
-        if: steps.pr.outcome == 'success'
+        if: steps.pr.outcome == 'success' && steps.pr.outputs.pending != 'true'
         run: |
           echo "::error::Upstream sync needs manual review (see the opened PR)."
           exit 1
