@@ -74,7 +74,7 @@ User(pk="1")                # 둘 다 ValidationError: username은 식별 필드
    - `README.md`가 충돌하면 fork 버전을 유지합니다.
    - upstream CI는 이 fork에서 쓰지 않습니다. `.github/workflows/`에서 fork 자체 workflow(`relaxed-tests.yml`, `sync-upstream.yml`, `release.yml`)를 뺀 나머지는 merge할 때 모두 삭제합니다. upstream이 새로 추가한 workflow(예: PyPI 배포용 `publish.yml`)도 삭제 대상입니다.
 2. `tests_relaxed.py`가 통과하면 `master`에 push합니다.
-3. 다른 파일이 충돌하거나, patch를 적용할 수 없거나, 테스트가 실패하면 `upstream-sync/<sha>` 브랜치로 PR을 엽니다.
+3. 다른 파일이 충돌하거나, patch를 적용할 수 없거나, 테스트가 실패하면 `upstream-sync/<sha>` 브랜치로 PR을 엽니다. 이 브랜치에서도 upstream workflow는 지우고, 이미 검토를 기다리는 브랜치는 덮어쓰지 않습니다.
 
 `instagrapi/types.py`는 손으로 고치지 마세요. 동기화할 때 upstream 버전으로 덮어써집니다.
 
@@ -136,11 +136,12 @@ python scripts/apply_relaxed_patch.py --check   # types.py patch 적용 여부
 
 `tests_relaxed.py`는 `instagrapi` 패키지의 모든 pydantic 모델을 찾아서 검사합니다.
 `TypesBaseModel`을 상속하지 않아 완화되지 않은 모델이 있으면 실패합니다.
+`tests_release.py`는 release 대상 선택과 `pyproject.toml` 변경을 검사합니다.
 
 ## 한계
 
 - `instagrapi/extractors.py`의 직접 key 접근(`data["id"]` 등)은 아직 그대로입니다. 응답에 key가 없으면 여기서 `KeyError`가 날 수 있습니다.
-- upstream이 의도적으로 거부하던 잘못된 데이터도 이제 받아들입니다(`None`으로 채워짐). 잘못된 값은 `instagrapi.relaxed` logger에 WARNING으로 남습니다.
+- upstream이 의도적으로 거부하던 잘못된 데이터도 이제 받아들입니다(대체값인 `None`이나 upstream 기본값으로 채워짐). 잘못된 값은 `instagrapi.relaxed` logger에 WARNING으로 남습니다.
 
 ## 라이선스
 

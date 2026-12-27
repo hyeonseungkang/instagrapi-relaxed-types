@@ -1,145 +1,151 @@
 # instagrapi-relaxed-types
 
-[instagrapi](https://github.com/subzeroid/instagrapi)의 pydantic 스키마 검증을 느슨하게 만든 fork입니다.
+**English** | [한국어](https://github.com/hyeonseungkang/instagrapi-relaxed-types/blob/master/README.ko.md)
+
+A fork of [instagrapi](https://github.com/subzeroid/instagrapi) with relaxed [pydantic](https://docs.pydantic.dev/) schema validation.
 
 - Upstream: https://github.com/subzeroid/instagrapi
-- 공식 instagrapi 프로젝트가 아닙니다.
+- This is not an official instagrapi project.
 
-## 설치
+## Installation
 
 ```bash
 pip install instagrapi-relaxed-types
 ```
 
-- import 이름은 upstream과 같은 `instagrapi`입니다.
-  의존성 목록의 `instagrapi`를 `instagrapi-relaxed-types`로 바꾸세요.
-- `instagrapi`와 함께 설치하지 마세요. 같은 `instagrapi` 패키지 파일을 서로 덮어씁니다.
+- Package on PyPI: [instagrapi-relaxed-types](https://pypi.org/project/instagrapi-relaxed-types/)
+- The import name is `instagrapi`, the same as upstream.
+  Replace `instagrapi` with `instagrapi-relaxed-types` in your dependencies.
+- Do not install it together with `instagrapi`. Both ship the same `instagrapi` package files and overwrite each other.
 
-## 버전
+## Versioning
 
-upstream release마다 하나씩 냅니다.
+There is one release per [upstream release](https://github.com/subzeroid/instagrapi/releases).
 
-| | 형식 | 예 |
+| | Format | Example |
 |---|---|---|
-| PyPI 버전 | upstream 버전 그대로 | `3.2.26` |
-| git tag / GitHub Release | `{release}-relaxed` | `3.2.26-relaxed` |
-| fork만 고쳐 다시 낸 release | `.postN` | `3.2.26.post1` / `3.2.26.post1-relaxed` |
+| PyPI version | Same as upstream | `3.2.26` |
+| git tag / [GitHub Release](https://github.com/hyeonseungkang/instagrapi-relaxed-types/releases) | `{release}-relaxed` | `3.2.26-relaxed` |
+| Fork-only re-release | `.postN` | `3.2.26.post1` / `3.2.26.post1-relaxed` |
 
-PyPI는 PEP 440 버전만 받습니다. 그래서 PyPI 버전에는 `-relaxed`를 붙일 수 없습니다.
-`instagrapi-relaxed-types==3.2.26`은 upstream `instagrapi==3.2.26`에 완화를 적용한 것입니다.
+PyPI only accepts [PEP 440](https://peps.python.org/pep-0440/) versions, so the PyPI version cannot carry a `-relaxed` suffix.
+`instagrapi-relaxed-types==3.2.26` is upstream `instagrapi==3.2.26` with the relaxation applied.
+The reasoning is in [design/0002-release-versioning.md](https://github.com/hyeonseungkang/instagrapi-relaxed-types/blob/master/design/0002-release-versioning.md).
 
-## 배경
+## Background
 
-instagrapi는 Instagram Private API 응답을 `instagrapi/types.py`에 정의된 pydantic 모델로 검증합니다.
-이 검증이 매우 엄격해서, Instagram이 API를 바꿔 응답에 일부 필드가 빠지거나 값의 형식이 달라지면 `ValidationError`가 발생합니다.
+instagrapi validates Instagram Private API responses against the pydantic models in [`instagrapi/types.py`](https://github.com/hyeonseungkang/instagrapi-relaxed-types/blob/master/instagrapi/types.py).
+This validation is strict. When Instagram changes its API and a response loses a field or changes a value's format, instagrapi raises `ValidationError`.
 
-instagrapi에 의존하는 프로젝트는 응답에 자신이 쓰는 필드만 있으면 기능상 문제가 없습니다.
-그런데도 스키마 오류 때문에 호출 전체가 실패합니다.
-upstream이 Instagram API 변경을 빠르게 따라가면 해결되는 문제지만 현실적인 제약이 있습니다.
-이 fork는 upstream의 대응을 기다리지 않고 이 문제를 해결하기 위해 만들었습니다.
+A project that depends on instagrapi works fine as long as the response has the fields it uses.
+Even so, the whole call fails on a schema error.
+Upstream could fix this by following Instagram API changes quickly, but that is not always realistic.
+This fork solves the problem without waiting for upstream.
 
-## 방식
+## How it works
 
-모든 응답 모델이 상속하는 `TypesBaseModel`에 런타임 훅을 붙였습니다(`instagrapi/relaxed.py`).
-모델 클래스가 만들어질 때 다음과 같이 바뀝니다.
+A runtime hook ([`instagrapi/relaxed.py`](https://github.com/hyeonseungkang/instagrapi-relaxed-types/blob/master/instagrapi/relaxed.py)) is attached to `TypesBaseModel`, which every response model inherits.
+When a model class is created, it changes as follows:
 
-- **필드 누락:** 필수 필드는 모두 `Optional`(기본값 `None`)이 됩니다. 응답에 필드가 없으면 오류 대신 `None`이 들어갑니다.
-- **값 형식 오류:** 형식이 맞지 않는 값(예: `HttpUrl` 필드에 `""`)은 그 필드의 대체값으로 바뀌고, `instagrapi.relaxed` logger에 WARNING으로 기록됩니다.
-  - 대체값은 upstream 기본값이 있으면 그 값(`bio_links`는 `[]`), 없으면 `None`입니다.
-  - upstream `@field_validator`가 거부한 값도 같은 규칙을 따릅니다.
-  - 로그에는 필드 이름과 오류 종류만 남고, 응답 원본 값은 남지 않습니다.
-- **식별 필드는 그대로:** `pk`, `id`, `username`은 upstream처럼 엄격하게 검증합니다. 중첩 model 안에 있어도 같습니다.
-  upstream 코드가 이 필드들의 검증 오류를 보고 다른 endpoint로 넘어가거나, 쓸 수 없는 식별자로 cache나 요청을 만들지 않기 때문입니다.
-- **값이 정상일 때:** 지금처럼 검증하고 변환하며, upstream이 정한 기본값도 그대로입니다.
+- **Missing fields:** every required field becomes `Optional` with a default of `None`. A field missing from the response becomes `None` instead of an error.
+- **Invalid values:** a value in the wrong format (for example `""` for an `HttpUrl` field) is replaced with the field's fallback and logged at WARNING on the `instagrapi.relaxed` logger.
+  - The fallback is the upstream default if the field has one (`bio_links` becomes `[]`), otherwise `None`.
+  - Values rejected by an upstream `@field_validator` follow the same rule.
+  - The log records only the field name and error type, never the response value.
+- **Identity fields stay strict:** `pk`, `id` and `username` are validated as strictly as upstream does, including inside nested models.
+  Upstream code relies on validation errors on these fields to fall back to another endpoint, and to avoid building caches or requests from an unusable identifier.
+- **Valid values:** validation and coercion work as before, and upstream defaults are kept.
 
-upstream 코드 수정은 `instagrapi/types.py`의 두 줄뿐입니다(import 1줄, `TypesBaseModel`의 부모 클래스).
-upstream이 추가하거나 바꾼 필드도 자동으로 완화됩니다.
-처음 계획했던 libcst codemod 방식과 이 방식을 고른 이유는 [design/0001-schema-relaxation-approach.md](https://github.com/hyeonseungkang/instagrapi-relaxed-types/blob/master/design/0001-schema-relaxation-approach.md)에 정리했습니다.
+The only change to upstream code is two lines in `instagrapi/types.py`: one import, and the parent class of `TypesBaseModel`.
+Fields that upstream adds or changes are relaxed automatically.
+The libcst codemod approach planned at first, and the reasons for choosing this one, are in [design/0001-schema-relaxation-approach.md](https://github.com/hyeonseungkang/instagrapi-relaxed-types/blob/master/design/0001-schema-relaxation-approach.md).
 
 ```python
 from instagrapi.types import User
 
-User(pk="1", username="u")  # upstream: ValidationError (full_name 등 누락) / 이 fork: full_name=None, ...
-User(pk="1")                # 둘 다 ValidationError: username은 식별 필드
+User(pk="1", username="u")  # upstream: ValidationError (full_name etc. missing) / this fork: full_name=None, ...
+User(pk="1")                # ValidationError in both: username is an identity field
 ```
 
-## upstream 동기화
+## Upstream sync
 
-`.github/workflows/sync-upstream.yml`이 6시간마다(수동 실행도 가능) upstream `master`를 확인합니다.
+[`.github/workflows/sync-upstream.yml`](https://github.com/hyeonseungkang/instagrapi-relaxed-types/blob/master/.github/workflows/sync-upstream.yml) checks upstream `master` every 6 hours (it can also be run manually).
 
-1. `scripts/sync_upstream.sh`가 upstream을 merge합니다.
-   - `instagrapi/types.py`가 충돌하면 upstream 버전을 받은 뒤, `scripts/apply_relaxed_patch.py`(libcst)로 두 줄을 다시 적용합니다.
-   - `README.md`가 충돌하면 fork 버전을 유지합니다.
-   - upstream CI는 이 fork에서 쓰지 않습니다. `.github/workflows/`에서 fork 자체 workflow(`relaxed-tests.yml`, `sync-upstream.yml`, `release.yml`)를 뺀 나머지는 merge할 때 모두 삭제합니다. upstream이 새로 추가한 workflow(예: PyPI 배포용 `publish.yml`)도 삭제 대상입니다.
-2. `tests_relaxed.py`가 통과하면 `master`에 push합니다.
-3. 다른 파일이 충돌하거나, patch를 적용할 수 없거나, 테스트가 실패하면 `upstream-sync/<sha>` 브랜치로 PR을 엽니다.
+1. [`scripts/sync_upstream.sh`](https://github.com/hyeonseungkang/instagrapi-relaxed-types/blob/master/scripts/sync_upstream.sh) merges upstream.
+   - If `instagrapi/types.py` conflicts, it takes upstream's version and re-applies the two lines with [`scripts/apply_relaxed_patch.py`](https://github.com/hyeonseungkang/instagrapi-relaxed-types/blob/master/scripts/apply_relaxed_patch.py) ([libcst](https://github.com/Instagram/LibCST)).
+   - If `README.md` conflicts, it keeps the fork's version.
+   - Upstream CI is not used in this fork. Every file in `.github/workflows/` except the fork's own workflows (`relaxed-tests.yml`, `sync-upstream.yml`, `release.yml`) is deleted during the merge. This includes workflows that upstream adds later, such as `publish.yml`, which publishes to PyPI.
+2. If [`tests_relaxed.py`](https://github.com/hyeonseungkang/instagrapi-relaxed-types/blob/master/tests_relaxed.py) passes, it pushes to `master`.
+3. If another file conflicts, the patch cannot be applied, or the tests fail, it opens a PR from an `upstream-sync/<sha>` branch. Upstream workflows are removed from that branch too, and a branch that is already pending review is never overwritten.
 
-`instagrapi/types.py`는 손으로 고치지 마세요. 동기화할 때 upstream 버전으로 덮어써집니다.
+Do not edit `instagrapi/types.py` by hand. It is overwritten with upstream's version on every sync.
 
-설정:
-- **`SYNC_TOKEN` secret:** Settings → Secrets and variables → Actions → **Secrets** 탭 → "New repository secret"에서 이름을 `SYNC_TOKEN`으로 등록합니다(Variables 탭이 아닙니다).
-  값은 이 저장소에만 접근하는 fine-grained PAT이고, Contents, Pull requests, Workflows 읽기/쓰기 권한이 필요합니다.
-  merge하는 upstream 커밋에 `.github/workflows` 변경이 들어 있어서, 기본 `GITHUB_TOKEN`으로는 push가 거부되기 때문입니다.
-  PAT은 만료일이 있으니 만료 전에 갱신해야 합니다.
-- **`SYNC_TOKEN` 없이 쓸 때:** Settings → Actions → General에서 "Allow GitHub Actions to create and approve pull requests"를 켜야 PR 단계가 동작합니다.
-- **fork의 schedule:** fork에서는 schedule workflow가 기본으로 꺼져 있을 수 있습니다. Actions 탭에서 "Sync upstream"이 켜져 있는지 확인하세요.
+Setup:
+- **`SYNC_TOKEN` secret:** register it under Settings → Secrets and variables → Actions → **Secrets** tab → "New repository secret", with the name `SYNC_TOKEN` (not in the Variables tab).
+  The value is a [fine-grained personal access token](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens#creating-a-fine-grained-personal-access-token) for this repository only, with read and write access to Contents, Pull requests and Workflows.
+  It is needed because the merged upstream commits change `.github/workflows`, and pushes of workflow changes are rejected with the default `GITHUB_TOKEN`.
+  The token is passed only to the push and PR steps, never to the steps that install and import upstream code.
+  The token expires, so renew it in time.
+- **Without `SYNC_TOKEN`:** enable "Allow GitHub Actions to create and approve pull requests" under Settings → Actions → General so the PR step works.
+- **Schedules in a fork:** [scheduled workflows may be disabled by default in forks](https://docs.github.com/en/actions/managing-workflow-runs-and-deployments/managing-workflow-runs/disabling-and-enabling-a-workflow). Check in the Actions tab that "Sync upstream" is enabled.
 
-로컬에서 실행하려면:
+To run it locally:
 
 ```bash
 git fetch https://github.com/subzeroid/instagrapi.git master
-scripts/sync_upstream.sh FETCH_HEAD   # libcst 필요
+scripts/sync_upstream.sh FETCH_HEAD   # needs libcst
 ```
 
-## release
+## Releases
 
-`.github/workflows/release.yml`이 6시간마다(수동 실행도 가능) upstream release tag를 확인합니다.
-3.2.26 이후 release 중 아직 `{release}-relaxed` tag가 없는 가장 오래된 것을 냅니다.
+[`.github/workflows/release.yml`](https://github.com/hyeonseungkang/instagrapi-relaxed-types/blob/master/.github/workflows/release.yml) checks upstream release tags every 6 hours (it can also be run manually).
+It releases the oldest upstream release at or after 3.2.26 that has no `{release}-relaxed` tag yet ([`scripts/plan_release.py`](https://github.com/hyeonseungkang/instagrapi-relaxed-types/blob/master/scripts/plan_release.py)).
 
-1. **release commit 만들기** (`scripts/build_release.sh`): upstream release tag 위에 다음을 적용한 commit을 하나 만들고 tag를 붙입니다.
-   - fork 파일
-   - `types.py` patch
-   - upstream workflow 삭제
-   - `pyproject.toml`의 이름과 버전 변경. 이 변경은 release commit에만 있고, `master`의 `pyproject.toml`은 upstream 그대로입니다.
-2. **검증:** build한 wheel을 설치해 테스트합니다.
-3. **PyPI 업로드:** trusted publishing으로 올립니다.
-4. **tag push와 GitHub Release:** tag를 push하고 GitHub Release(wheel, sdist 첨부)를 만듭니다.
+1. **Release commit** ([`scripts/build_release.sh`](https://github.com/hyeonseungkang/instagrapi-relaxed-types/blob/master/scripts/build_release.sh)): one commit on top of the upstream release tag, then tagged. It contains:
+   - the fork's files
+   - the `types.py` patch
+   - upstream workflows removed
+   - the name and version changed in `pyproject.toml` ([`scripts/relax_pyproject.py`](https://github.com/hyeonseungkang/instagrapi-relaxed-types/blob/master/scripts/relax_pyproject.py)). This change exists only in the release commit; `pyproject.toml` on `master` stays as upstream has it.
+2. **Check:** installs the built wheel and runs the tests.
+3. **PyPI upload:** uses [trusted publishing](https://docs.pypi.org/trusted-publishers/).
+4. **Tag push and GitHub Release:** pushes the tag and creates a GitHub Release with the wheel and sdist attached.
 
-fork만 고쳐 다시 내려면 Actions → Release → Run workflow에서 `upstream_tag`(예: `3.2.26`)와 `post`(예: `1`)를 넣습니다.
-release는 `master`에서만 실행됩니다. 다른 branch에서 실행하면 아무것도 하지 않습니다.
+To re-release a fork-only fix, enter `upstream_tag` (for example `3.2.26`) and `post` (for example `1`) under Actions → Release → Run workflow.
+Releases run only from `master`; running the workflow from another branch does nothing.
 
-build나 wheel 테스트가 실패하면, `master`에 `{version}-relaxed-failed` 표시 tag를 붙입니다.
-- 정기 실행은 이 tag가 붙은 release를 건너뛰고 다음 release로 넘어갑니다. 그래서 release할 수 없는 upstream tag 하나가 뒤의 release를 막지 않습니다.
-- 원인을 고친 뒤 Run workflow에서 `upstream_tag`를 지정해 다시 내면 됩니다. 성공하면 표시 tag는 지워집니다.
-- PyPI나 GitHub 오류처럼 일시적일 수 있는 실패에는 표시하지 않으므로, 다음 정기 실행에서 다시 시도합니다.
+If the build or the wheel test fails, `master` gets a `{version}-relaxed-failed` marker tag.
+- Scheduled runs skip releases with that marker and move on to the next one, so one upstream tag that cannot be released does not block the later ones.
+- After fixing the cause, set `upstream_tag` in Run workflow to release it again. The marker is removed on success.
+- Failures that may be temporary, such as PyPI or GitHub errors, are not marked and are retried on the next scheduled run.
 
-설정:
-- **PyPI pending publisher:** https://pypi.org/manage/account/publishing/ 에서 다음 값으로 등록합니다.
+Setup:
+- **PyPI pending publisher:** register it at https://pypi.org/manage/account/publishing/ with these values:
   - project: `instagrapi-relaxed-types`
   - owner: `hyeonseungkang`
   - repository: `instagrapi-relaxed-types`
   - workflow: `release.yml`
   - environment: `pypi`
-- **`pypi` environment:** Settings → Environments → `pypi`의 Deployment branches를 `master`로 제한합니다.
-- **`SYNC_TOKEN`:** 동기화와 같은 secret을 씁니다. tag의 이력에 upstream workflow 변경이 들어 있어서, push할 때 Workflows 권한이 필요합니다.
+- **`pypi` environment:** limit the deployment branches of `pypi` to `master` under Settings → Environments.
+- **`SYNC_TOKEN`:** the same secret as the sync. The tag's history contains upstream workflow changes, so pushing it needs the Workflows permission.
 
-## 테스트
+## Tests
 
-Instagram 계정 없이 실행할 수 있습니다.
+They run without an Instagram account.
 
 ```bash
 pytest tests_relaxed.py tests_release.py
-python scripts/apply_relaxed_patch.py --check   # types.py patch 적용 여부
+python scripts/apply_relaxed_patch.py --check   # is the types.py patch applied?
 ```
 
-`tests_relaxed.py`는 `instagrapi` 패키지의 모든 pydantic 모델을 찾아서 검사합니다.
-`TypesBaseModel`을 상속하지 않아 완화되지 않은 모델이 있으면 실패합니다.
+[`tests_relaxed.py`](https://github.com/hyeonseungkang/instagrapi-relaxed-types/blob/master/tests_relaxed.py) finds every pydantic model in the `instagrapi` package and checks it.
+It fails if a model does not inherit `TypesBaseModel` and is therefore not relaxed.
+[`tests_release.py`](https://github.com/hyeonseungkang/instagrapi-relaxed-types/blob/master/tests_release.py) covers the release planner and the `pyproject.toml` rewrite.
 
-## 한계
+## Limitations
 
-- `instagrapi/extractors.py`의 직접 key 접근(`data["id"]` 등)은 아직 그대로입니다. 응답에 key가 없으면 여기서 `KeyError`가 날 수 있습니다.
-- upstream이 의도적으로 거부하던 잘못된 데이터도 이제 받아들입니다(`None`으로 채워짐). 잘못된 값은 `instagrapi.relaxed` logger에 WARNING으로 남습니다.
+- Direct key access in `instagrapi/extractors.py` (`data["id"]` and so on) is unchanged. If a key is missing from the response, a `KeyError` can be raised there.
+- Invalid data that upstream rejected on purpose is now accepted and replaced with fallbacks (`None` or the upstream default). Invalid values are logged at WARNING on the `instagrapi.relaxed` logger.
 
-## 라이선스
+## License
 
-upstream과 같이 [MIT License](LICENSE)를 따릅니다.
+[MIT License](https://github.com/hyeonseungkang/instagrapi-relaxed-types/blob/master/LICENSE), the same as upstream.
